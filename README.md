@@ -9,12 +9,13 @@ This project combines full-stack development, database design, systems integrati
 
 ## Team
 
-| Role              | Name                  | Email                                 |
-| ---               | ---                   | ---                                   |
-| Team Member       | Justus Languell       | <justus@tamu.edu>                     |
-| Team Member       | Jacob Daniels         | <jrd5235@tamu.edu>                    |
-| Team Member       | Owen Cai              | <billert@tamu.edu>                    |
-| Team Member       | Junseok Kim           | <kjs@tamu.edu>                        |
-| SkyWater Sponsor  | Raul Montano          | <raul.montano@skywatertechnology.com> |
-| Professor         | Dr. Tracy Hammond     | <hammond@tamu.edu>                    |
-| TA                | Fatemeh Mirhosseini   | <fatemeh.mirhosseini@tamu.edu>        |
+| Role              | Name                  | Email                                    |
+| ---               | ---                   | ---                                      |
+| Team Member       | Justus Languell       | <justus@tamu.edu>                        |
+| Team Member       | Jacob Daniels         | <jrd5235@tamu.edu>                       |
+| Team Member       | Owen Cai              | <billert@tamu.edu>                       |
+| Team Member       | Junseok Kim           | <kjs@tamu.edu>                           |
+| SkyWater Lead     | Carson Laughery       | <carson.laughery@skywatertechnology.com> |
+| SkyWater Sponsor  | Raul Montano          | <raul.montano@skywatertechnology.com>    |
+| Professor         | Dr. Tracy Hammond     | <hammond@tamu.edu>                       |
+| TA                | Fatemeh Mirhosseini   | <fatemeh.mirhosseini@tamu.edu>           |

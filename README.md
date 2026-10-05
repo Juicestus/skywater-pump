@@ -29,6 +29,10 @@ During photolithography, front-end and back-end pumps work together, but they ru
 This project combines full-stack development, database design, systems integration, and industrial data in a real wafer-manufacturing enviornment.
 
 
+## Design documentation
+
+- [Proposed pump data model and ERD](docs/database/README.md) — draft for discussion; includes the diagram and Python generator.
+
 ## Team
 
 | Role              | Name                  | Email                                    |

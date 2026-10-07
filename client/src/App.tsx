@@ -183,7 +183,15 @@ function PumpCard({
 }
 
 function ConnectPage() {
-  return <h1>Connect</h1>
+  return (
+    <div className="connect-page">
+      <h1>Connect</h1>
+      <div className="connect-panels">
+        <section className="panel connect-side" />
+        <section className="panel connect-main" />
+      </div>
+    </div>
+  )
 }
 
 function StatusPage() {

@@ -46,6 +46,8 @@
   flex-grow: 1;
   min-width: 0;
   padding: 24px;
+  display: flex;
+  flex-direction: column;
 }
 
 .topbar,
@@ -212,5 +214,51 @@
       background: var(--accent-bg);
       border-color: var(--accent-border);
     }
+  }
+}
+
+/* Connect page: narrow side panel + main panel, filling the window height */
+
+.connect-page {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.connect-panels {
+  flex-grow: 1;
+  display: flex;
+  gap: 16px;
+}
+
+.panel {
+  margin: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.connect-side {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.connect-main {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .connect-panels {
+    flex-direction: column;
+  }
+
+  .connect-side {
+    width: auto;
+  }
+
+  .connect-side,
+  .connect-main {
+    flex-grow: 1;
   }
 }

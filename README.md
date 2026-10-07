@@ -4,8 +4,8 @@
 
 The React frontend is a demo with mock charts and a placeholder login. The Express
 backend now connects to PostgreSQL using Drizzle. The database schema, migrations,
-and vendor CSV importer are implemented; pump collection and dashboard data APIs
-are still to be built.
+vendor CSV importer, and database read APIs are implemented. Pump collection and
+connecting the frontend to these APIs are still to be built.
 
 ## Local development
 
@@ -115,6 +115,48 @@ does not overwrite an existing pump's current installation or create fabricated
 live status readings. The importer preserves unknown header fields and both the
 cycle and reference summary values.
 
+## Database read API
+
+All routes below are read-only. They query PostgreSQL directly; they do not poll
+NCS, ingest data, or depend on the frontend. Use IDs returned by the list endpoints.
+
+| Route | Response |
+| --- | --- |
+| `GET /api/pumps` | Paginated pump identity and installation information, ordered by ID ascending. |
+| `GET /api/pumps/:pumpId` | One pump's stored metadata, excluding private connection settings. |
+| `GET /api/pumps/:pumpId/dispenses` | Paginated dispense summaries, newest trigger time first, then ID descending. |
+| `GET /api/dispenses/:dispenseId` | Complete stored dispense summary, reference measurements, source metadata, `traceAvailable`, and `sampleCount`. |
+| `GET /api/dispenses/:dispenseId/trace` | JSON containing `dispenseId`, `sampleCount`, `sourceHeaderCsv`, and `traceCsv`. |
+| `GET /api/dispenses/:dispenseId/trace.csv` | Download of the original CSV, reconstructed from its stored header and trace. |
+
+Lists return `{ "items": [...], "nextCursor": "123" }`. `nextCursor` is `null`
+when there are no more results. Both list routes accept `limit` (default 50,
+maximum 200) and `cursor`. For the next page, pass the returned `nextCursor` as
+`cursor`; keep the same pump and date filters. Pagination uses database keys
+rather than offsets, including an ID tie-breaker for equal trigger times.
+
+Dispense history also accepts `from` (inclusive) and `to` (exclusive). Supply full
+ISO timestamps with a timezone, for example `2026-04-20T00:00:00Z`, with up to
+three fractional-second digits. URL-encode `+` in positive timezone offsets.
+An existing pump without dispenses returns an empty list.
+
+History contains IDs, cycle and reference cycle numbers, trigger time, recipe,
+pressure/flow match percentages, motor volume, average dispense pressure, and
+cycle duration. Full trace text and source metadata are excluded from history;
+retrieve a dispense's details or trace separately. A stored summary without a
+trace returns `traceAvailable: false` and `sampleCount: null`.
+
+Measurement decimals are JSON strings, preserving PostgreSQL `numeric` precision.
+Dates are UTC ISO strings; absent values are `null`. Trace JSON contains raw CSV
+text, not parsed chart points. CSV downloads preserve the source file's UTF-8
+bytes and line endings. These endpoints expose stored records, not fabricated
+live status readings.
+
+Invalid IDs, limits, cursors, date ranges, repeated parameters, and unknown query
+parameters return HTTP 400 with `{ "message": "..." }`. Missing pumps, dispenses,
+traces, and routes return HTTP 404. Unexpected database failures return HTTP 500
+without exposing connection details.
+
 ## Validation
 
 ```bash
@@ -132,7 +174,11 @@ TEST_DATABASE_URL=postgresql://skywater:skywater_dev@127.0.0.1:5432/skywater_tes
 
 These tests apply migrations, verify exact trace retrieval, duplicate and
 concurrent imports, transaction rollback, cycle-counter reuse, database
-constraints, and the database health endpoint. They remove their own test records.
+constraints, and the database health endpoint. They also exercise the read APIs,
+pagination with timestamp ties and microsecond precision, date filters, decimal
+measurements, exact CSV downloads, and HTTP error responses. Test files run
+sequentially because the rollback test temporarily installs a database trigger.
+They remove their own test records.
 
 ## Description
 

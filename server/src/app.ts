@@ -2,6 +2,8 @@ import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import { sql } from 'drizzle-orm';
 import type { Database } from './db/client.js';
+import { createDataRouter } from './api/routes.js';
+import { BadRequest } from './api/validation.js';
 
 export function createApp(db: Database, clientUrl: string) {
   const app = express();
@@ -16,7 +18,13 @@ export function createApp(db: Database, clientUrl: string) {
       res.status(503).json({ ok: false, database: 'postgresql' });
     }
   });
+  app.use('/api', createDataRouter(db));
+  app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
   const errorHandler: ErrorRequestHandler = (_err, _req, res, _next) => {
+    if (_err instanceof BadRequest) {
+      res.status(400).json({ message: _err.message });
+      return;
+    }
     console.error('Request failed');
     res.status(500).json({ message: 'Server error' });
   };

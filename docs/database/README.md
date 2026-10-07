@@ -2,6 +2,14 @@
 
 Candidate physical ERD for team discussion. Not yet conformed to any particular database technology.
 
+The implemented PostgreSQL schema is defined in
+[`server/src/db/schema.ts`](../../server/src/db/schema.ts). It follows the later
+simplification: all profiles are dispense records, and the trace samples are
+stored as one uncompressed CSV record in `dispense_trace`. Separate
+`reference_profile`, `reference_sample`, and `dispense_sample` tables from the
+diagram are not implemented. Reported reference comparison values remain on each
+dispense. The diagram below remains the original discussion draft.
+
 ![Proposed pump database ERD](pump_database_erd.png)
 
 ## Boxes

@@ -1,0 +1,145 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint, boolean, check, index, integer, jsonb, numeric, pgTable,
+  text, timestamp, uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+const id = (name: string) => bigint(name, { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
+const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const pumps = pgTable('pump', {
+  id: id('pump_id'),
+  serialNumber: text('serial_number').notNull().unique(),
+  pumpName: text('pump_name'),
+  modelName: text('model_name'),
+  firmwareVersion: text('firmware_version'),
+  customerName: text('customer_name'),
+  fabName: text('fab_name'),
+  toolName: text('tool_name'),
+  coaterName: text('coater_name'),
+  nozzleName: text('nozzle_name'),
+  resistName: text('resist_name'),
+  fluidName: text('fluid_name'),
+  systemAddress: integer('system_address'),
+  connectionDetails: text('connection_details'),
+  moduleType: text('module_type'),
+  createdAt: time('created_at').defaultNow().notNull(),
+}, (table) => [index('pump_resist_idx').on(table.resistName)]);
+
+export const pumpStatuses = pgTable('pump_status', {
+  id: id('status_id'),
+  pumpId: bigint('pump_id', { mode: 'number' }).notNull().references(() => pumps.id),
+  observedAt: time('observed_at').notNull(),
+  statusCode: integer('status_code'),
+  lastDispenseCycle: bigint('last_dispense_cycle', { mode: 'number' }),
+  lastConfirmationPct: numeric('last_confirmation_pct'),
+  unclearedAlarmCount: integer('uncleared_alarm_count'),
+  dispensePressurePsi: numeric('dispense_pressure_psi'),
+  fillPressurePsi: numeric('fill_pressure_psi'),
+  n2SupplyPsi: numeric('n2_supply_psi'),
+  vacuumSupplyPsi: numeric('vacuum_supply_psi'),
+  fluidViscosityCp: numeric('fluid_viscosity_cp'),
+  readyPressureSetpointPsi: numeric('ready_pressure_setpoint_psi'),
+  filtrationSetpointPsi: numeric('filtration_setpoint_psi'),
+  isOnline: boolean('is_online'),
+}, (table) => [index('pump_status_history_idx').on(table.pumpId, table.observedAt.desc())]);
+
+export const alarmEvents = pgTable('alarm_event', {
+  id: id('alarm_event_id'),
+  pumpId: bigint('pump_id', { mode: 'number' }).notNull().references(() => pumps.id),
+  alarmNumber: bigint('alarm_number', { mode: 'number' }).notNull(),
+  recordNumber: bigint('record_number', { mode: 'number' }),
+  cycleNumber: bigint('cycle_number', { mode: 'number' }),
+  occurredAt: time('occurred_at').notNull(),
+  alarmCode: integer('alarm_code').notNull(),
+  severityCode: integer('severity_code').notNull(),
+  alarmData: bigint('alarm_data', { mode: 'number' }),
+}, (table) => [
+  uniqueIndex('alarm_event_identity_idx').on(table.pumpId, table.alarmNumber, table.occurredAt),
+  index('alarm_event_history_idx').on(table.pumpId, table.occurredAt.desc()),
+  check('alarm_event_severity_check', sql`${table.severityCode} between 0 and 4`),
+]);
+
+// Exact decimals are strings in TypeScript, so the CSV's values are not rounded.
+export const dispenses = pgTable('dispense', {
+  id: id('dispense_id'),
+  pumpId: bigint('pump_id', { mode: 'number' }).notNull().references(() => pumps.id),
+  cycleNumber: bigint('cycle_number', { mode: 'number' }).notNull(),
+  triggeredAt: time('triggered_at').notNull(),
+  recipeNumber: integer('recipe_number'),
+  jobInfo: text('job_info'),
+  referenceCycleNumber: bigint('reference_cycle_number', { mode: 'number' }),
+  firmwareVersion: text('firmware_version'),
+  sampleIntervalMs: integer('sample_interval_ms'),
+  prefillTimeS: numeric('prefill_time_s'),
+  cycleStartS: numeric('cycle_start_s'),
+  dispenseEndS: numeric('dispense_end_s'),
+  filtrationEndS: numeric('filtration_end_s'),
+  cycleEndS: numeric('cycle_end_s'),
+  fillEndS: numeric('fill_end_s'),
+  sourceFilename: text('source_filename'),
+  sourceSha256: text('source_sha256'),
+  sourceMetadata: jsonb('source_metadata').$type<Record<string, string[]>>(),
+  fileExportedAt: time('file_exported_at'),
+  importedAt: time('imported_at').defaultNow().notNull(),
+  readyPressurePsi: numeric('ready_pressure_psi'),
+  readyCorrectionMl: numeric('ready_correction_ml'),
+  pressureMatchPct: numeric('pressure_match_pct'),
+  flowMatchPct: numeric('flow_match_pct'),
+  maxDispensePressurePsi: numeric('max_dispense_pressure_psi'),
+  avgDispensePressurePsi: numeric('avg_dispense_pressure_psi'),
+  cutoffPressurePsi: numeric('cutoff_pressure_psi'),
+  avgDispenseRateMlS: numeric('avg_dispense_rate_ml_s'),
+  dispensedMotorVolumeMl: numeric('dispensed_motor_volume_ml'),
+  airDetectVolumeMl: numeric('air_detect_volume_ml'),
+  dispensedFlowVolumeMl: numeric('dispensed_flow_volume_ml'),
+  avgFiltrationDeltaPsi: numeric('avg_filtration_delta_psi'),
+  maxUpstreamPressurePsi: numeric('max_upstream_pressure_psi'),
+  ventDurationS: numeric('vent_duration_s'),
+  minFillPressurePsi: numeric('min_fill_pressure_psi'),
+  avgFillRateMlS: numeric('avg_fill_rate_ml_s'),
+  fillDurationS: numeric('fill_duration_s'),
+  cycleDurationS: numeric('cycle_duration_s'),
+  maxPressureTimeMs: numeric('max_pressure_time_ms'),
+  miniPressureMatchPct: numeric('mini_pressure_match_pct'),
+  refReadyPressurePsi: numeric('ref_ready_pressure_psi'),
+  refReadyCorrectionMl: numeric('ref_ready_correction_ml'),
+  refPressureMatchPct: numeric('ref_pressure_match_pct'),
+  refFlowMatchPct: numeric('ref_flow_match_pct'),
+  refMaxDispensePressurePsi: numeric('ref_max_dispense_pressure_psi'),
+  refAvgDispensePressurePsi: numeric('ref_avg_dispense_pressure_psi'),
+  refCutoffPressurePsi: numeric('ref_cutoff_pressure_psi'),
+  refAvgDispenseRateMlS: numeric('ref_avg_dispense_rate_ml_s'),
+  refDispensedMotorVolumeMl: numeric('ref_dispensed_motor_volume_ml'),
+  refAirDetectVolumeMl: numeric('ref_air_detect_volume_ml'),
+  refDispensedFlowVolumeMl: numeric('ref_dispensed_flow_volume_ml'),
+  refAvgFiltrationDeltaPsi: numeric('ref_avg_filtration_delta_psi'),
+  refMaxUpstreamPressurePsi: numeric('ref_max_upstream_pressure_psi'),
+  refVentDurationS: numeric('ref_vent_duration_s'),
+  refMinFillPressurePsi: numeric('ref_min_fill_pressure_psi'),
+  refAvgFillRateMlS: numeric('ref_avg_fill_rate_ml_s'),
+  refFillDurationS: numeric('ref_fill_duration_s'),
+  refCycleDurationS: numeric('ref_cycle_duration_s'),
+  refMaxPressureTimeMs: numeric('ref_max_pressure_time_ms'),
+  refMiniPressureMatchPct: numeric('ref_mini_pressure_match_pct'),
+}, (table) => [
+  // Include trigger time: cycle counters can reset. Reimports remain idempotent.
+  uniqueIndex('dispense_identity_idx').on(table.pumpId, table.cycleNumber, table.triggeredAt),
+  index('dispense_history_idx').on(table.pumpId, table.triggeredAt.desc(), table.id.desc()),
+  check('dispense_sample_interval_check', sql`${table.sampleIntervalMs} > 0`),
+]);
+
+export const dispenseTraces = pgTable('dispense_trace', {
+  dispenseId: bigint('dispense_id', { mode: 'number' }).primaryKey()
+    .references(() => dispenses.id, { onDelete: 'cascade' }),
+  sampleCount: integer('sample_count').notNull(),
+  // Keep the header and trace separately; concatenation reproduces the source CSV.
+  // No application compression and no per-sample database rows.
+  sourceHeaderCsv: text('source_header_csv').notNull(),
+  traceCsv: text('trace_csv').notNull(),
+}, (table) => [check('dispense_trace_sample_count_check', sql`${table.sampleCount} > 0`)]);
+
+export type Pump = typeof pumps.$inferSelect;
+export type NewPump = typeof pumps.$inferInsert;
+export type Dispense = typeof dispenses.$inferSelect;
+export type NewDispense = typeof dispenses.$inferInsert;

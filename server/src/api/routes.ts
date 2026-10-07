@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenses, pumps } from '../db/schema.js';
-import { allowedQuery, BadRequest, page, pagination, positiveId, timeRange } from './validation.js';
+import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
+import { readTracePage } from '../db/traces.js';
+import { allowedQuery, BadRequest, page, pagination, positiveId, timeRange, traceWindow } from './validation.js';
 
 export function createDataRouter(db: Database) {
   const router = Router();
@@ -70,7 +71,30 @@ export function createDataRouter(db: Database) {
     const id = positiveId(req.params.dispenseId, 'dispenseId');
     const dispense = await db.query.dispenses.findFirst({ where: eq(dispenses.id, id) });
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
-    res.json(dispense);
+    const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
+      .orderBy(asc(dispenseTraces.channelKey));
+    res.json({ ...dispense, traces });
+  });
+
+  router.get('/dispenses/:dispenseId/traces', async (req, res) => {
+    allowedQuery(req.query, []);
+    const id = positiveId(req.params.dispenseId, 'dispenseId');
+    const [dispense] = await db.select({ id: dispenses.id }).from(dispenses).where(eq(dispenses.id, id)).limit(1);
+    if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
+    const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
+      .orderBy(asc(dispenseTraces.channelKey));
+    res.json({ items: traces });
+  });
+
+  router.get('/dispenses/:dispenseId/traces/:traceId/samples', async (req, res) => {
+    allowedQuery(req.query, ['startIndex', 'limit']);
+    const dispenseId = positiveId(req.params.dispenseId, 'dispenseId');
+    const traceId = positiveId(req.params.traceId, 'traceId');
+    const { startIndex, limit } = traceWindow(req.query);
+    const [trace] = await db.select().from(dispenseTraces)
+      .where(and(eq(dispenseTraces.id, traceId), eq(dispenseTraces.dispenseId, dispenseId))).limit(1);
+    if (!trace) { res.status(404).json({ message: 'Trace not found' }); return; }
+    res.json(await readTracePage(db, trace, startIndex, limit));
   });
 
   return router;

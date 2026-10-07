@@ -15,6 +15,13 @@
       "when": 1791398804340,
       "tag": "0001_isolate_sample_exports",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791399823950,
+      "tag": "0002_native_traces",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, index, integer, jsonb, numeric, pgTable,
-  text, timestamp, uniqueIndex,
+  text, timestamp, uniqueIndex, primaryKey,
 } from 'drizzle-orm/pg-core';
+import { TRACE_CHUNK_SIZE, type TraceValueKind } from './trace-format.js';
 
 const id = (name: string) => bigint(name, { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -123,6 +124,51 @@ export const dispenses = pgTable('dispense', {
   uniqueIndex('dispense_identity_idx').on(table.pumpId, table.cycleNumber, table.triggeredAt),
   index('dispense_history_idx').on(table.pumpId, table.triggeredAt.desc(), table.id.desc()),
   check('dispense_sample_interval_check', sql`${table.sampleIntervalMs} > 0`),
+]);
+
+// Source-independent series. A null interval uses explicit per-sample offsets.
+export const dispenseTraces = pgTable('dispense_trace', {
+  id: id('trace_id'),
+  dispenseId: bigint('dispense_id', { mode: 'number' }).notNull()
+    .references(() => dispenses.id, { onDelete: 'cascade' }),
+  channelKey: text('channel_key').notNull(),
+  unit: text('unit'),
+  valueKind: text('value_kind').$type<TraceValueKind>().notNull(),
+  sampleCount: integer('sample_count').notNull(),
+  startOffsetMs: numeric('start_offset_ms').notNull(),
+  sampleIntervalMs: numeric('sample_interval_ms'),
+  recordedAt: time('recorded_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('dispense_trace_channel_idx').on(table.dispenseId, table.channelKey),
+  check('dispense_trace_channel_check', sql`${table.channelKey} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+  check('dispense_trace_kind_check', sql`${table.valueKind} in ('measurement', 'code', 'bitfield')`),
+  check('dispense_trace_count_check', sql`${table.sampleCount} > 0`),
+  check('dispense_trace_start_check', sql`${table.startOffsetMs} not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)`),
+  check('dispense_trace_interval_check', sql`${table.sampleIntervalMs} is null or
+    (${table.sampleIntervalMs} > 0 and ${table.sampleIntervalMs} < 'Infinity'::numeric)`),
+]);
+
+export const dispenseTraceChunks = pgTable('dispense_trace_chunk', {
+  traceId: bigint('trace_id', { mode: 'number' }).notNull()
+    .references(() => dispenseTraces.id, { onDelete: 'cascade' }),
+  startIndex: integer('start_index').notNull(),
+  sampleValues: numeric('sample_values').array().$type<Array<string | null>>().notNull(),
+  offsetsMs: numeric('offsets_ms').array().$type<string[]>(),
+}, (table) => [
+  primaryKey({ columns: [table.traceId, table.startIndex] }),
+  check('dispense_trace_chunk_start_check', sql`${table.startIndex} >= 0 and ${table.startIndex} % ${sql.raw(String(TRACE_CHUNK_SIZE))} = 0`),
+  check('dispense_trace_chunk_values_check', sql`cardinality(${table.sampleValues}) between 1 and ${sql.raw(String(TRACE_CHUNK_SIZE))}
+    and array_ndims(${table.sampleValues}) = 1 and array_lower(${table.sampleValues}, 1) = 1
+    and array_position(${table.sampleValues}, 'NaN'::numeric) is null
+    and array_position(${table.sampleValues}, 'Infinity'::numeric) is null
+    and array_position(${table.sampleValues}, '-Infinity'::numeric) is null`),
+  check('dispense_trace_chunk_offsets_check', sql`${table.offsetsMs} is null or (
+    cardinality(${table.offsetsMs}) = cardinality(${table.sampleValues})
+    and array_ndims(${table.offsetsMs}) = 1 and array_lower(${table.offsetsMs}, 1) = 1
+    and array_position(${table.offsetsMs}, null) is null
+    and array_position(${table.offsetsMs}, 'NaN'::numeric) is null
+    and array_position(${table.offsetsMs}, 'Infinity'::numeric) is null
+    and array_position(${table.offsetsMs}, '-Infinity'::numeric) is null)`),
 ]);
 
 // Development fixture provenance only. This is not the bridge trace storage model.

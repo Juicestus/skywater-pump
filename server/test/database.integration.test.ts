@@ -57,6 +57,14 @@ test('PostgreSQL migrations, imports, constraints, history queries, and health',
     .where(eq(schema.sampleProfileExports.dispenseId, imported.dispenseId));
   assert.deepEqual(Buffer.from(trace.sourceHeaderCsv + trace.traceCsv), bytes);
   assert.equal(trace.sampleCount, 2152);
+  // An older fixture without native channels can be upgraded by concurrent seed runs.
+  await db.delete(schema.dispenseTraces).where(eq(schema.dispenseTraces.dispenseId, imported.dispenseId));
+  const backfilled = await Promise.all([
+    importProfile(db, bytes, 'integration.csv'), importProfile(db, bytes, 'integration.csv'),
+  ]);
+  assert.ok(backfilled.every((result) => !result.imported));
+  const native = await db.select().from(schema.dispenseTraces).where(eq(schema.dispenseTraces.dispenseId, imported.dispenseId));
+  assert.equal(native.length, 10);
 
   await assert.rejects(importProfile(db,
     Buffer.from(bytes.toString().replace('COMPARE_%,97,100', 'COMPARE_%,96,100')), 'changed.csv'), /different file/);
@@ -84,7 +92,7 @@ test('PostgreSQL migrations, imports, constraints, history queries, and health',
   }), (error: unknown) => (error as { cause?: { code: string } }).cause?.code === '23503');
 
   // Force a sample export failure to prove fixture imports remain transactional.
-  const tables = [schema.pumps, schema.dispenses, schema.sampleProfileExports];
+  const tables = [schema.pumps, schema.dispenses, schema.sampleProfileExports, schema.dispenseTraces, schema.dispenseTraceChunks];
   const countsBefore = await Promise.all(tables.map((table) => db.select({ count: sql<number>`count(*)::int` }).from(table)));
   await pool.query(`CREATE FUNCTION reject_test_trace() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'forced trace failure'; END; $$`);

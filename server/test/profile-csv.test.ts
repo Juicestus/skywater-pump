@@ -21,6 +21,14 @@ test('imports real vendor metadata, decimal measurements, and reference values',
   assert.equal(profile.dispense.sampleIntervalMs, 5);
   assert.equal(profile.dispense.triggeredAt.getTime(), 1776666114_000);
   assert.equal(profile.sampleExport.sampleCount, 2152);
+  assert.equal(profile.traces.length, 10);
+  const pressure = profile.traces.find((trace) => trace.channelKey === 'dispense_pressure')!;
+  assert.equal(pressure.unit, 'psi');
+  assert.equal(pressure.startOffsetMs, '-2000');
+  assert.equal(pressure.sampleIntervalMs, '5');
+  assert.equal(pressure.values.length, 2152);
+  assert.equal(pressure.values[0], '2');
+  assert.equal(profile.traces.find((trace) => trace.channelKey === 'valve_bits')!.valueKind, 'bitfield');
 });
 
 test('preserves original header, samples, negative pre-trigger times, and line endings', () => {
@@ -56,4 +64,12 @@ test('rejects invalid measurements and malformed trace data', () => {
   assert.throws(() => parse(csv.replace('-1.995,2,4.85', '-2.000,2,4.85')), /increasing/);
   assert.throws(() => parse(csv.replace('-1.995,2,4.85', '-1.995,2')), /column count/);
   assert.throws(() => parseProfileCsv(Buffer.from([0xff]), 'invalid.csv'), /encoded data/);
+});
+
+test('example adapter preserves irregular timing and absent channel measurements', () => {
+  const csv = sample.toString().replace('-1.995,2,4.85', '-1.994,,4.85');
+  const trace = parse(csv).traces.find((trace) => trace.channelKey === 'dispense_pressure')!;
+  assert.equal(trace.sampleIntervalMs, undefined);
+  assert.deepEqual(trace.offsetsMs?.slice(0, 3), ['-2000', '-1994', '-1990']);
+  assert.equal(trace.values[1], null);
 });

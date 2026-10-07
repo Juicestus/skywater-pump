@@ -11,6 +11,8 @@ import '../src/config.js';
 import { createApp } from '../src/app.js';
 import * as schema from '../src/db/schema.js';
 import { importProfile } from '../src/import/import-profile.js';
+import { saveNativeTrace } from '../src/db/traces.js';
+import { parseProfileCsv } from '../src/import/profile-csv.js';
 
 test('read API pagination, date filters, measurements, and source-independent records', async (t) => {
   const url = process.env.TEST_DATABASE_URL;
@@ -54,6 +56,10 @@ test('read API pagination, date filters, measurements, and source-independent re
   const [foreign] = await db.insert(schema.dispenses).values({
     pumpId: otherPumpId, cycleNumber: 1, triggeredAt: new Date(),
   }).returning({ id: schema.dispenses.id });
+  const directTrace = await saveNativeTrace(db, {
+    dispenseId: newer[0].id, channelKey: 'custom_signal', unit: 'psi', valueKind: 'measurement',
+    values: ['1.23', null, '99999999999999.123456789'], offsetsMs: ['-1.5', '0', '0.1'],
+  });
 
   server = createApp(db, 'http://localhost:5173').listen(0, '127.0.0.1');
   await new Promise<void>((resolve, reject) => {
@@ -118,6 +124,35 @@ test('read API pagination, date filters, measurements, and source-independent re
       assert.equal(field in response, false, `API must not expose fixture field ${field}`);
     }
   }
+  assert.equal(detail.traces.length, 10);
+  const list = await get(`/dispenses/${imported.dispenseId}/traces`);
+  assert.deepEqual(list.items, detail.traces);
+  assert.deepEqual(await get(`/dispenses/${foreign.id}/traces`), { items: [] });
+  const pressure = list.items.find((trace: { channelKey: string }) => trace.channelKey === 'dispense_pressure');
+  assert.equal(pressure.unit, 'psi');
+  assert.equal(pressure.startOffsetMs, '-2000');
+  assert.equal(pressure.sampleIntervalMs, '5');
+  const sourceValues = parseProfileCsv(bytes, 'api-test.csv').traces.find((trace) => trace.channelKey === 'dispense_pressure')!.values;
+  const allValues: Array<string | null> = [];
+  let startIndex: number | null = 0;
+  do {
+    const samples = await get(`/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=${startIndex}&limit=1000`);
+    allValues.push(...samples.values);
+    assert.equal(samples.offsetsMs.length, samples.values.length);
+    assert.equal(samples.offsetsMs[0], String(-2000 + startIndex * 5));
+    startIndex = samples.nextStartIndex;
+    assert.ok(allValues.length <= sourceValues.length);
+  } while (startIndex !== null);
+  assert.deepEqual(allValues, sourceValues);
+  const crossing = await get(`/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=2047&limit=5`);
+  assert.deepEqual(crossing.values, sourceValues.slice(2047, 2052));
+  const beyond = await get(`/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=2152`);
+  assert.deepEqual(beyond.values, []);
+  assert.equal(beyond.nextStartIndex, null);
+  const nativeSamples = await get(`/dispenses/${newer[0].id}/traces/${directTrace.id}/samples`);
+  assert.deepEqual(nativeSamples.values, ['1.23', null, '99999999999999.123456789']);
+  assert.deepEqual(nativeSamples.offsetsMs, ['-1.5', '0', '0.1']);
+  assert.equal(nativeSamples.trace.sampleIntervalMs, null);
 
   for (const path of [
     '/pumps?limit=0', '/pumps?limit=201', '/pumps?limit=1.5', '/pumps?limit=1&limit=2',
@@ -129,6 +164,11 @@ test('read API pagination, date filters, measurements, and source-independent re
     `/pumps/${imported.pumpId}/dispenses?from=2026-04-21T00:00:00Z&to=2026-04-20T00:00:00Z`,
     `/pumps/${imported.pumpId}/dispenses?cursor=${foreign.id}`,
     `/pumps/${imported.pumpId}/dispenses?cursor=9007199254740991`,
+    `/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?limit=4097`,
+    `/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=-1`,
+    `/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=1.5`,
+    `/dispenses/${imported.dispenseId}/traces/${pressure.id}/samples?startIndex=0&startIndex=1`,
+    `/dispenses/${imported.dispenseId}/traces/0/samples`,
   ]) {
     assert.equal(typeof (await get(path, 400)).message, 'string');
   }
@@ -136,6 +176,8 @@ test('read API pagination, date filters, measurements, and source-independent re
     '/pumps/9007199254740991', '/pumps/9007199254740991/dispenses',
     '/dispenses/9007199254740991', '/dispenses/9007199254740991/trace',
     `/dispenses/${imported.dispenseId}/trace`, `/dispenses/${imported.dispenseId}/trace.csv`, '/unknown',
+    '/dispenses/9007199254740991/traces',
+    `/dispenses/${foreign.id}/traces/${pressure.id}/samples`,
   ]) {
     assert.equal(typeof (await get(path, 404)).message, 'string');
   }

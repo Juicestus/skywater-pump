@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { sampleProfileExports, type NewDispense, type NewPump } from '../db/schema.js';
+import { compareDecimals, secondsToMilliseconds, subtractDecimals, type NativeTraceSeries } from '../db/trace-format.js';
 
 const decimalPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -59,7 +60,22 @@ export type ParsedProfile = {
   pump: NewPump;
   dispense: Omit<NewDispense, 'pumpId'>;
   sampleExport: Omit<typeof sampleProfileExports.$inferInsert, 'dispenseId'>;
+  traces: NativeTraceSeries[];
 };
+
+// Mapping belongs to this example-export adapter, not the database or bridge protocol.
+const exportChannels = {
+  'Dispense Pressure (psi)': { channelKey: 'dispense_pressure', unit: 'psi', valueKind: 'measurement' },
+  'Fill Pressure (psi)': { channelKey: 'fill_pressure', unit: 'psi', valueKind: 'measurement' },
+  'Dispense Position (ml)': { channelKey: 'dispense_position', unit: 'ml', valueKind: 'measurement' },
+  'Fill Position (ml)': { channelKey: 'fill_position', unit: 'ml', valueKind: 'measurement' },
+  'Dispense Current (mA)': { channelKey: 'dispense_current', unit: 'mA', valueKind: 'measurement' },
+  'System Status (code)': { channelKey: 'system_status', unit: null, valueKind: 'code' },
+  'Valves Values (bit field)': { channelKey: 'valve_bits', unit: null, valueKind: 'bitfield' },
+  'Flow Sensor (ml/s)': { channelKey: 'flow_rate', unit: 'ml/s', valueKind: 'measurement' },
+  'N2 Supply (psi)': { channelKey: 'n2_supply_pressure', unit: 'psi', valueKind: 'measurement' },
+  'Vacuum Supply (psi)': { channelKey: 'vacuum_supply_pressure', unit: 'psi', valueKind: 'measurement' },
+} as const;
 
 export function parseProfileCsv(bytes: Uint8Array, sourceFilename: string): ParsedProfile {
   // Reject non-UTF-8 input instead of silently changing original file bytes.
@@ -113,6 +129,19 @@ export function parseProfileCsv(bytes: Uint8Array, sourceFilename: string): Pars
     previousTime = Number(elapsed);
   }
 
+  const offsetsMs = samples.map((row) => secondsToMilliseconds(row[0]));
+  const uniform = offsetsMs.every((offset, i) => i === 0
+    || compareDecimals(subtractDecimals(offset, offsetsMs[i - 1]), String(sampleIntervalMs)) === 0);
+  const traces: NativeTraceSeries[] = columns.slice(1).map((column, i) => {
+    const channel = exportChannels[column as keyof typeof exportChannels];
+    if (!channel) throw new Error(`Unmapped example trace channel: ${column}`);
+    const values = samples.map((row) => decimal(row[i + 1], column));
+    const timing = uniform
+      ? { startOffsetMs: offsetsMs[0], sampleIntervalMs: String(sampleIntervalMs) }
+      : { offsetsMs };
+    return { ...channel, values, ...timing };
+  });
+
   const summary: Partial<Record<keyof NewDispense, string | null>> = {};
   for (const [label, [actual, reference]] of Object.entries(summaryFields)) {
     summary[actual] = decimal(field(label), label);
@@ -152,5 +181,6 @@ export function parseProfileCsv(bytes: Uint8Array, sourceFilename: string): Pars
       fileExportedAt: epoch(field('FILE_TIMESTAMP', 1), 'FILE_TIMESTAMP epoch'),
       sourceHeaderCsv, traceCsv, sampleCount: samples.length,
     },
+    traces,
   };
 }

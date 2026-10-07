@@ -46,6 +46,17 @@ export function allowedQuery(query: Record<string, unknown>, allowed: string[]) 
   }
 }
 
+export function traceWindow(query: Record<string, unknown>) {
+  let startIndex = 0;
+  if (query.startIndex !== undefined) {
+    if (query.startIndex === '0') startIndex = 0;
+    else startIndex = positiveId(query.startIndex, 'startIndex');
+  }
+  const limit = query.limit === undefined ? 1000 : positiveId(query.limit, 'limit');
+  if (limit > 4096) throw new BadRequest('limit must be at most 4096');
+  return { startIndex, limit };
+}
+
 export function page<T extends { id: number }>(rows: T[], limit: number) {
   const items = rows.slice(0, limit);
   return { items, nextCursor: rows.length > limit ? String(items[items.length - 1].id) : null };

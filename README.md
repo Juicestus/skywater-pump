@@ -3,10 +3,11 @@
 ## Current status
 
 The React frontend is a demo with mock charts and a placeholder login. The Express
-backend connects to PostgreSQL using Drizzle. Pump and dispense read APIs,
-database migrations, and a development sample importer are implemented. Production
+backend connects to PostgreSQL using Drizzle. Pump, dispense, and native trace read
+APIs, database migrations, and a development sample importer are implemented. Production
 pump data will come through the Entegris bridge as polled streams. Bridge
-collection, the production trace format, and frontend integration remain to be built.
+collection and frontend integration remain to be built. The database trace format
+stores decoded measurements independently of their input source.
 
 `bridge/Docs/SampleProfile.csv` is an example vendor export for understanding the
 measurements and seeding development data. CSV is not the pump interface. Its file
@@ -77,16 +78,40 @@ npm run start -w server
 ## Schema and migrations
 
 The schema is defined in `server/src/db/schema.ts`. Domain tables are `pump`,
-`pump_status`, `alarm_event`, and `dispense`. Measurements and reported reference
+`pump_status`, `alarm_event`, `dispense`, `dispense_trace`, and
+`dispense_trace_chunk`. Measurements and reported reference
 values are queryable columns. A dispense can be recorded and queried without any
 file, export header, hash, or CSV data. `recordedAt` is when the record was saved;
 `triggeredAt` is when the pump action occurred.
 
 The separate `sample_profile_export` table retains development example files and
 their provenance. Its header and trace text reproduce the original UTF-8 export;
-no application compression is used. It is not a production trace storage contract
-and has no public API. Production trace storage and retrieval will be designed
-once the bridge's output is established, without requiring bridge data to become CSV.
+no application compression is used. It has no public API and is not required for
+native traces. CSV is an optional development adapter; bridge data does not need
+to become CSV.
+
+Each native `dispense_trace` describes one channel: a stable `channelKey`, its
+`unit`, `valueKind` (`measurement`, `code`, or `bitfield`), sample count, and timing.
+Offsets are milliseconds relative to the dispense trigger and may be negative.
+Regular series store `startOffsetMs` and `sampleIntervalMs`; irregular series use
+explicit offsets and a null interval. Channels may have different timing and
+sample counts; the database does not impose a particular firmware's channel list.
+
+`dispense_trace_chunk` stores bounded PostgreSQL `numeric[]` arrays of up to 2048
+values, indexed by trace and starting sample index. Explicit offsets use another
+numeric array; regular timing requires no repeated timestamps. This keeps summary
+reads small, avoids a database row per measurement, and supports bounded sample
+reads. No application compression is used. Null values preserve missing samples
+without shifting the time axis. Decimal measurements and timing retain exact
+precision, including numeric arrays in the server's PostgreSQL driver.
+
+`saveNativeTrace` in `server/src/db/traces.ts` saves a decoded channel atomically.
+`insertNativeTrace` accepts an existing database transaction when several channels
+must commit together. These are database persistence helpers, not a bridge polling
+or ingestion pipeline. They validate finite values, code/bitfield integers,
+positive intervals, and strictly increasing explicit offsets. Existing channels
+are not silently replaced. The future collector's polling, assembly, retry, and
+checkpoint behavior remains undecided.
 
 All profiles use the same dispense tables; there are no separate reference-profile
 tables. Reference measurements remain on the dispense record.
@@ -119,14 +144,18 @@ not the production collection path. For another example vendor export:
 npm run db:import -- "/absolute/path/to/profile.csv"
 ```
 
-The sample importer validates the file, then saves the pump, summary, and example
-export in one transaction. An exact repeat is skipped. A different file with the same pump,
+The sample importer validates the file, then saves the pump, summary, native
+channels, and example export in one transaction. An exact repeat is skipped.
+A different file with the same pump,
 cycle, and trigger time is rejected without overwriting the stored event. Trigger
 time is part of the identity because cycle counters can reset. Importing history
 does not overwrite an existing pump's current installation or create fabricated
 live status readings. Export-specific provenance, hashes, and unknown header fields
 remain in `sample_profile_export`; cycle and reference measurements populate domain
-columns. The bridge collector will have its own ingestion logic.
+columns. The adapter also converts recognized example channels into native numeric
+traces with their units and actual timing. An exact repeat can backfill an older
+development record with no native channels, without replacing existing channels.
+The bridge collector will have its own ingestion logic.
 
 ## Database read API
 
@@ -138,10 +167,12 @@ NCS, ingest data, or depend on the frontend. Use IDs returned by the list endpoi
 | `GET /api/pumps` | Paginated pump identity and installation information, ordered by ID ascending. |
 | `GET /api/pumps/:pumpId` | One pump's stored metadata, excluding connection configuration. |
 | `GET /api/pumps/:pumpId/dispenses` | Paginated dispense summaries, newest trigger time first, then ID descending. |
-| `GET /api/dispenses/:dispenseId` | Stored dispense metadata, timing, measurements, reference values, and recording time. |
+| `GET /api/dispenses/:dispenseId` | Stored dispense metadata, timing, measurements, reference values, recording time, and native trace metadata in `traces`. |
+| `GET /api/dispenses/:dispenseId/traces` | Native channel metadata in `{ "items": [...] }`; no sample arrays. |
+| `GET /api/dispenses/:dispenseId/traces/:traceId/samples` | A bounded page of sample values and offsets for that channel. |
 
-Lists return `{ "items": [...], "nextCursor": "123" }`. `nextCursor` is `null`
-when there are no more results. Both list routes accept `limit` (default 50,
+Pump and dispense-history lists return `{ "items": [...], "nextCursor": "123" }`.
+`nextCursor` is `null` when there are no more results. These two routes accept `limit` (default 50,
 maximum 200) and `cursor`. For the next page, pass the returned `nextCursor` as
 `cursor`; keep the same pump and date filters. Pagination uses database keys
 rather than offsets, including an ID tie-breaker for equal trigger times.
@@ -158,12 +189,22 @@ Neither endpoint reads the development export table or returns CSV provenance.
 
 Measurement decimals are JSON strings, preserving PostgreSQL `numeric` precision.
 Dates are UTC ISO strings; absent values are `null`. These endpoints expose stored
-records, not fabricated live status readings. Trace endpoints and CSV downloads
-are intentionally absent while the bridge trace contract remains undecided.
+records, not fabricated live status readings. The trace endpoints return domain
+data and never read CSV text, source headers, file hashes, or export metadata.
+Original-file downloads are not exposed.
+
+Trace sample requests accept `startIndex` (zero-based, default 0) and `limit`
+(default 1000, maximum 4096). Responses contain `trace` (channel metadata),
+`startIndex`, `offsetsMs` (decimal strings), `values` (decimal strings or null), and
+`nextStartIndex`. The arrays are aligned: each value belongs to the offset at the
+same position. Pass `nextStartIndex` to get the next page; it is null at the end.
+An index at or beyond the sample count returns empty arrays. A dispense without
+native traces has an empty metadata list. Trace IDs are checked against their
+parent dispense; they cannot be used under a different dispense URL.
 
 Invalid IDs, limits, cursors, date ranges, repeated parameters, and unknown query
 parameters return HTTP 400 with `{ "message": "..." }`. Missing pumps, dispenses,
-and routes return HTTP 404. Unexpected database failures return HTTP 500
+traces, and routes return HTTP 404. Unexpected database failures return HTTP 500
 without exposing connection details.
 
 ## Validation
@@ -185,7 +226,10 @@ These tests apply migrations, verify exact development export preservation, dupl
 concurrent imports, transaction rollback, cycle-counter reuse, database
 constraints, and the database health endpoint. They also exercise the read APIs,
 pagination with timestamp ties and microsecond precision, date filters, decimal
-measurements, records without any CSV fixture, and HTTP error responses. A migration
+measurements, records without any CSV fixture, and HTTP error responses. Native
+trace tests cover exact numeric arrays, regular/irregular timing, missing values,
+chunk boundaries, sample pagination, write rollback, constraints, cascading deletes,
+and concurrent development backfills. A migration
 test verifies that existing example exports and recording times survive separation
 from the domain tables. Test files run
 sequentially because the rollback test temporarily installs a database trigger.

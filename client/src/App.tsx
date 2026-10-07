@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import './App.css'
 
-type Screen = 'login' | 'dashboard'
-
 const PUMPS = ['Pump 1', 'Pump 2', 'Pump 3']
 const FIGURES = ['foo', 'bar', 'bubba'] as const
 type Figure = (typeof FIGURES)[number]
@@ -29,25 +27,6 @@ const MOCK_DATA = PUMPS.map(
       FIGURES.map((f, i) => [f, mockSeries(p * FIGURES.length + i + 1)]),
     ) as Record<Figure, number[]>,
 )
-
-function Login({ onLogIn }: { onLogIn: () => void }) {
-  return (
-    <section className="login">
-      <form
-        className="login-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          onLogIn()
-        }}
-      >
-        <h1>Login</h1>
-        <input type="text" placeholder="User ID" aria-label="User ID" />
-        <input type="password" placeholder="Password" aria-label="Password" />
-        <button type="submit">Log In</button>
-      </form>
-    </section>
-  )
-}
 
 const CHART_HEIGHT = 200
 const PAD = { top: 12, right: 44, bottom: 28, left: 36 }
@@ -196,7 +175,7 @@ function PumpCard({
   )
 }
 
-function Dashboard({ onBack }: { onBack: () => void }) {
+function App() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -237,13 +216,6 @@ function Dashboard({ onBack }: { onBack: () => void }) {
             {item}
           </button>
         ))}
-        <button
-          type="button"
-          className="sidebar-link sidebar-footer"
-          onClick={onBack}
-        >
-          Go back
-        </button>
       </nav>
 
       <main className="dashboard-main">
@@ -255,16 +227,6 @@ function Dashboard({ onBack }: { onBack: () => void }) {
         </div>
       </main>
     </div>
-  )
-}
-
-function App() {
-  const [screen, setScreen] = useState<Screen>('login')
-
-  return screen === 'login' ? (
-    <Login onLogIn={() => setScreen('dashboard')} />
-  ) : (
-    <Dashboard onBack={() => setScreen('login')} />
   )
 }
 

@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+} from 'react'
 import './App.css'
 
 const PUMPS = ['Pump 1', 'Pump 2', 'Pump 3']
 const FIGURES = ['foo', 'bar', 'bubba'] as const
 type Figure = (typeof FIGURES)[number]
-const NAV_ITEMS = ['Dashboard', 'Pumps', 'Alerts', 'Settings']
+const NAV_ITEMS = ['Connect', 'Status', 'Profiling', 'Confirm', 'Export Data'] as const
+type Page = (typeof NAV_ITEMS)[number]
 const HOURS = 24
 
 // Made-up readings: a seeded random walk, so each pump/figure looks the same on every reload.
@@ -175,8 +182,47 @@ function PumpCard({
   )
 }
 
+function ConnectPage() {
+  return <h1>Connect</h1>
+}
+
+function StatusPage() {
+  return (
+    <>
+      <h1>Status</h1>
+      <div className="charts">
+        {PUMPS.map((name, i) => (
+          <PumpCard key={name} name={name} data={MOCK_DATA[i]} />
+        ))}
+      </div>
+    </>
+  )
+}
+
+function ProfilingPage() {
+  return <h1>Profiling</h1>
+}
+
+function ConfirmPage() {
+  return <h1>Confirm</h1>
+}
+
+function ExportDataPage() {
+  return <h1>Export Data</h1>
+}
+
+const PAGES: Record<Page, () => ReactElement> = {
+  Connect: ConnectPage,
+  Status: StatusPage,
+  Profiling: ProfilingPage,
+  Confirm: ConfirmPage,
+  'Export Data': ExportDataPage,
+}
+
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [page, setPage] = useState<Page>('Connect')
+  const PageContent = PAGES[page]
 
   return (
     <div className="dashboard">
@@ -197,7 +243,7 @@ function App() {
             />
           </svg>
         </button>
-        <span className="topbar-title">SkyWater Pump Portal</span>
+        <span className="topbar-title">Pump Management Portal for Skywater</span>
       </header>
 
       {menuOpen && (
@@ -205,13 +251,17 @@ function App() {
       )}
 
       <nav className={`sidebar${menuOpen ? ' open' : ''}`}>
-        <div className="sidebar-title">SkyWater Pump Portal</div>
-        {NAV_ITEMS.map((item, i) => (
+        <div className="sidebar-title">Pump Management Portal for Skywater</div>
+        {NAV_ITEMS.map((item) => (
           <button
             key={item}
             type="button"
-            className={`sidebar-link${i === 0 ? ' active' : ''}`}
-            onClick={() => setMenuOpen(false)}
+            className={`sidebar-link${item === page ? ' active' : ''}`}
+            aria-current={item === page ? 'page' : undefined}
+            onClick={() => {
+              setPage(item)
+              setMenuOpen(false)
+            }}
           >
             {item}
           </button>
@@ -219,12 +269,7 @@ function App() {
       </nav>
 
       <main className="dashboard-main">
-        <h1>Dashboard</h1>
-        <div className="charts">
-          {PUMPS.map((name, i) => (
-            <PumpCard key={name} name={name} data={MOCK_DATA[i]} />
-          ))}
-        </div>
+        <PageContent />
       </main>
     </div>
   )

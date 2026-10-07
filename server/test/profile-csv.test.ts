@@ -20,16 +20,16 @@ test('imports real vendor metadata, decimal measurements, and reference values',
   assert.equal(profile.dispense.dispensedFlowVolumeMl, '0.00');
   assert.equal(profile.dispense.sampleIntervalMs, 5);
   assert.equal(profile.dispense.triggeredAt.getTime(), 1776666114_000);
-  assert.equal(profile.trace.sampleCount, 2152);
+  assert.equal(profile.sampleExport.sampleCount, 2152);
 });
 
 test('preserves original header, samples, negative pre-trigger times, and line endings', () => {
   for (const newline of ['\n', '\r\n']) {
     const csv = sample.toString().replace(/\r?\n/g, newline);
     const profile = parse(csv);
-    assert.equal(profile.trace.sourceHeaderCsv + profile.trace.traceCsv, csv);
-    assert.ok(profile.trace.traceCsv.includes('-2.000,2,4.86'));
-    assert.equal(profile.trace.sampleCount, 2152);
+    assert.equal(profile.sampleExport.sourceHeaderCsv + profile.sampleExport.traceCsv, csv);
+    assert.ok(profile.sampleExport.traceCsv.includes('-2.000,2,4.86'));
+    assert.equal(profile.sampleExport.sampleCount, 2152);
   }
 });
 
@@ -38,7 +38,7 @@ test('parses quoted metadata with commas and preserves unknown header fields', (
     .replace('"END OF HEADER"', 'VENDOR_EXTRA,"keep this"\n"END OF HEADER"');
   const profile = parse(csv);
   assert.equal(profile.pump.toolName, 'TRK30, south');
-  assert.deepEqual(profile.dispense.sourceMetadata?.VENDOR_EXTRA, ['keep this']);
+  assert.deepEqual(profile.sampleExport.sourceMetadata.VENDOR_EXTRA, ['keep this']);
 });
 
 test('rejects malformed identity and timestamp fields before writing to the database', () => {

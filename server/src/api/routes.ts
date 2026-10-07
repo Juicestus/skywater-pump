@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
+import { dispenses, pumps } from '../db/schema.js';
 import { allowedQuery, BadRequest, page, pagination, positiveId, timeRange } from './validation.js';
 
 export function createDataRouter(db: Database) {
@@ -70,23 +70,7 @@ export function createDataRouter(db: Database) {
     const id = positiveId(req.params.dispenseId, 'dispenseId');
     const dispense = await db.query.dispenses.findFirst({ where: eq(dispenses.id, id) });
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
-    // Only read trace metadata; full CSV text belongs to the dedicated trace endpoints.
-    const [trace] = await db.select({ sampleCount: dispenseTraces.sampleCount }).from(dispenseTraces)
-      .where(eq(dispenseTraces.dispenseId, id)).limit(1);
-    res.json({ ...dispense, traceAvailable: Boolean(trace), sampleCount: trace?.sampleCount ?? null });
-  });
-
-  router.get(['/dispenses/:dispenseId/trace', '/dispenses/:dispenseId/trace.csv'], async (req, res) => {
-    allowedQuery(req.query, []);
-    const id = positiveId(req.params.dispenseId, 'dispenseId');
-    const [trace] = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id)).limit(1);
-    if (!trace) { res.status(404).json({ message: 'Dispense trace not found' }); return; }
-    if (req.path.endsWith('/trace.csv')) {
-      res.setHeader('Content-Disposition', `attachment; filename="dispense-${id}.csv"`);
-      res.type('text/csv').send(trace.sourceHeaderCsv + trace.traceCsv);
-    } else {
-      res.json(trace);
-    }
+    res.json(dispense);
   });
 
   return router;

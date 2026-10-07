@@ -53,8 +53,8 @@ test('PostgreSQL migrations, imports, constraints, history queries, and health',
   assert.equal(summary.refPressureMatchPct, '100');
   assert.equal(summary.referenceCycleNumber, 34812);
   assert.equal(summary.triggeredAt.getTime(), 1776666114_000);
-  const [trace] = await db.select().from(schema.dispenseTraces)
-    .where(eq(schema.dispenseTraces.dispenseId, imported.dispenseId));
+  const [trace] = await db.select().from(schema.sampleProfileExports)
+    .where(eq(schema.sampleProfileExports.dispenseId, imported.dispenseId));
   assert.deepEqual(Buffer.from(trace.sourceHeaderCsv + trace.traceCsv), bytes);
   assert.equal(trace.sampleCount, 2152);
 
@@ -78,21 +78,22 @@ test('PostgreSQL migrations, imports, constraints, history queries, and health',
   await assert.rejects(db.insert(schema.alarmEvents).values({
     pumpId, alarmNumber: 1, occurredAt: new Date(), alarmCode: 1, severityCode: 9,
   }), (error: unknown) => (error as { cause?: { code: string } }).cause?.code === '23514');
-  await assert.rejects(db.insert(schema.dispenseTraces).values({
+  await assert.rejects(db.insert(schema.sampleProfileExports).values({
     dispenseId: 0, sampleCount: 1, sourceHeaderCsv: '', traceCsv: 'time,value\n0,0\n',
+    sourceFilename: 'test.csv', sourceSha256: 'test-hash', sourceMetadata: {},
   }), (error: unknown) => (error as { cause?: { code: string } }).cause?.code === '23503');
 
-  // Force a trace insert failure to prove the transaction rolls back the new pump and summary.
-  const tables = [schema.pumps, schema.dispenses, schema.dispenseTraces];
+  // Force a sample export failure to prove fixture imports remain transactional.
+  const tables = [schema.pumps, schema.dispenses, schema.sampleProfileExports];
   const countsBefore = await Promise.all(tables.map((table) => db.select({ count: sql<number>`count(*)::int` }).from(table)));
   await pool.query(`CREATE FUNCTION reject_test_trace() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'forced trace failure'; END; $$`);
-  await pool.query('CREATE TRIGGER reject_test_trace BEFORE INSERT ON dispense_trace FOR EACH ROW EXECUTE FUNCTION reject_test_trace()');
+  await pool.query('CREATE TRIGGER reject_test_trace BEFORE INSERT ON sample_profile_export FOR EACH ROW EXECUTE FUNCTION reject_test_trace()');
   try {
     await assert.rejects(importProfile(db,
       Buffer.from(bytes.toString().replace(testSerial, `ROLLBACK-${crypto.randomUUID()}`)), 'rollback.csv'));
   } finally {
-    await pool.query('DROP TRIGGER reject_test_trace ON dispense_trace');
+    await pool.query('DROP TRIGGER reject_test_trace ON sample_profile_export');
     await pool.query('DROP FUNCTION reject_test_trace()');
   }
   const countsAfter = await Promise.all(tables.map((table) => db.select({ count: sql<number>`count(*)::int` }).from(table)));

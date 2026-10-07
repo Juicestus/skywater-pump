@@ -3,9 +3,16 @@
 ## Current status
 
 The React frontend is a demo with mock charts and a placeholder login. The Express
-backend now connects to PostgreSQL using Drizzle. The database schema, migrations,
-vendor CSV importer, and database read APIs are implemented. Pump collection and
-connecting the frontend to these APIs are still to be built.
+backend connects to PostgreSQL using Drizzle. Pump and dispense read APIs,
+database migrations, and a development sample importer are implemented. Production
+pump data will come through the Entegris bridge as polled streams. Bridge
+collection, the production trace format, and frontend integration remain to be built.
+
+`bridge/Docs/SampleProfile.csv` is an example vendor export for understanding the
+measurements and seeding development data. CSV is not the pump interface. Its file
+metadata and raw contents are isolated from the domain records and public API.
+The sample importer's transactions and file deduplication do not define how bridge
+ingestion will work; that design awaits actual bridge responses.
 
 ## Local development
 
@@ -69,16 +76,20 @@ npm run start -w server
 
 ## Schema and migrations
 
-The schema is defined in `server/src/db/schema.ts`. It contains `pump`,
-`pump_status`, `alarm_event`, `dispense`, and `dispense_trace`. Summary
-measurements and reported reference values are queryable columns. Each trace is
-one uncompressed CSV text record, stored separately so summary queries do not
-load thousands of samples. Its header is retained separately; concatenating the
-header and trace reproduces the original UTF-8 export. No application compression
-or per-sample tables are used. PostgreSQL may manage large text values internally.
+The schema is defined in `server/src/db/schema.ts`. Domain tables are `pump`,
+`pump_status`, `alarm_event`, and `dispense`. Measurements and reported reference
+values are queryable columns. A dispense can be recorded and queried without any
+file, export header, hash, or CSV data. `recordedAt` is when the record was saved;
+`triggeredAt` is when the pump action occurred.
+
+The separate `sample_profile_export` table retains development example files and
+their provenance. Its header and trace text reproduce the original UTF-8 export;
+no application compression is used. It is not a production trace storage contract
+and has no public API. Production trace storage and retrieval will be designed
+once the bridge's output is established, without requiring bridge data to become CSV.
 
 All profiles use the same dispense tables; there are no separate reference-profile
-tables. Historical metadata is retained on each dispense, even if a pump moves.
+tables. Reference measurements remain on the dispense record.
 `numeric` measurement fields return decimal strings to preserve precision.
 
 ```bash
@@ -92,7 +103,7 @@ Commit schema changes and generated migration files together. Migrations run
 explicitly rather than automatically at app startup, and also work with existing
 PostgreSQL servers. Generating migrations does not require a running database.
 
-## Import a dispense profile
+## Seed development data from an example export
 
 Initialize the bridge submodule if it is not already available:
 
@@ -101,19 +112,21 @@ git submodule update --init --recursive
 npm run db:seed
 ```
 
-`db:seed` imports `bridge/Docs/SampleProfile.csv`. For another vendor export:
+`db:seed` imports `bridge/Docs/SampleProfile.csv`. This is a development utility,
+not the production collection path. For another example vendor export:
 
 ```bash
 npm run db:import -- "/absolute/path/to/profile.csv"
 ```
 
-The importer validates the file, then saves the pump, summary, and full trace in
-one transaction. An exact repeat is skipped. A different file with the same pump,
+The sample importer validates the file, then saves the pump, summary, and example
+export in one transaction. An exact repeat is skipped. A different file with the same pump,
 cycle, and trigger time is rejected without overwriting the stored event. Trigger
 time is part of the identity because cycle counters can reset. Importing history
 does not overwrite an existing pump's current installation or create fabricated
-live status readings. The importer preserves unknown header fields and both the
-cycle and reference summary values.
+live status readings. Export-specific provenance, hashes, and unknown header fields
+remain in `sample_profile_export`; cycle and reference measurements populate domain
+columns. The bridge collector will have its own ingestion logic.
 
 ## Database read API
 
@@ -123,11 +136,9 @@ NCS, ingest data, or depend on the frontend. Use IDs returned by the list endpoi
 | Route | Response |
 | --- | --- |
 | `GET /api/pumps` | Paginated pump identity and installation information, ordered by ID ascending. |
-| `GET /api/pumps/:pumpId` | One pump's stored metadata, excluding private connection settings. |
+| `GET /api/pumps/:pumpId` | One pump's stored metadata, excluding connection configuration. |
 | `GET /api/pumps/:pumpId/dispenses` | Paginated dispense summaries, newest trigger time first, then ID descending. |
-| `GET /api/dispenses/:dispenseId` | Complete stored dispense summary, reference measurements, source metadata, `traceAvailable`, and `sampleCount`. |
-| `GET /api/dispenses/:dispenseId/trace` | JSON containing `dispenseId`, `sampleCount`, `sourceHeaderCsv`, and `traceCsv`. |
-| `GET /api/dispenses/:dispenseId/trace.csv` | Download of the original CSV, reconstructed from its stored header and trace. |
+| `GET /api/dispenses/:dispenseId` | Stored dispense metadata, timing, measurements, reference values, and recording time. |
 
 Lists return `{ "items": [...], "nextCursor": "123" }`. `nextCursor` is `null`
 when there are no more results. Both list routes accept `limit` (default 50,
@@ -142,19 +153,17 @@ An existing pump without dispenses returns an empty list.
 
 History contains IDs, cycle and reference cycle numbers, trigger time, recipe,
 pressure/flow match percentages, motor volume, average dispense pressure, and
-cycle duration. Full trace text and source metadata are excluded from history;
-retrieve a dispense's details or trace separately. A stored summary without a
-trace returns `traceAvailable: false` and `sampleCount: null`.
+cycle duration. Retrieve the detail endpoint for all stored summary fields.
+Neither endpoint reads the development export table or returns CSV provenance.
 
 Measurement decimals are JSON strings, preserving PostgreSQL `numeric` precision.
-Dates are UTC ISO strings; absent values are `null`. Trace JSON contains raw CSV
-text, not parsed chart points. CSV downloads preserve the source file's UTF-8
-bytes and line endings. These endpoints expose stored records, not fabricated
-live status readings.
+Dates are UTC ISO strings; absent values are `null`. These endpoints expose stored
+records, not fabricated live status readings. Trace endpoints and CSV downloads
+are intentionally absent while the bridge trace contract remains undecided.
 
 Invalid IDs, limits, cursors, date ranges, repeated parameters, and unknown query
 parameters return HTTP 400 with `{ "message": "..." }`. Missing pumps, dispenses,
-traces, and routes return HTTP 404. Unexpected database failures return HTTP 500
+and routes return HTTP 404. Unexpected database failures return HTTP 500
 without exposing connection details.
 
 ## Validation
@@ -172,11 +181,13 @@ docker compose -f compose.local.yml exec -T postgres createdb -U skywater skywat
 TEST_DATABASE_URL=postgresql://skywater:skywater_dev@127.0.0.1:5432/skywater_test npm run test:integration
 ```
 
-These tests apply migrations, verify exact trace retrieval, duplicate and
+These tests apply migrations, verify exact development export preservation, duplicate and
 concurrent imports, transaction rollback, cycle-counter reuse, database
 constraints, and the database health endpoint. They also exercise the read APIs,
 pagination with timestamp ties and microsecond precision, date filters, decimal
-measurements, exact CSV downloads, and HTTP error responses. Test files run
+measurements, records without any CSV fixture, and HTTP error responses. A migration
+test verifies that existing example exports and recording times survive separation
+from the domain tables. Test files run
 sequentially because the rollback test temporarily installs a database trigger.
 They remove their own test records.
 

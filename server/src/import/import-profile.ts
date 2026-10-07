@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
+import { sampleProfileExports, dispenses, pumps } from '../db/schema.js';
 import { parseProfileCsv } from './profile-csv.js';
 
+// Development sample import. Bridge collection will have its own ingestion logic.
 export async function importProfile(db: Database, bytes: Uint8Array, sourceFilename: string) {
   const profile = parseProfileCsv(bytes, sourceFilename);
   return db.transaction(async (tx) => {
@@ -16,18 +17,18 @@ export async function importProfile(db: Database, bytes: Uint8Array, sourceFilen
       .onConflictDoNothing({ target: [dispenses.pumpId, dispenses.cycleNumber, dispenses.triggeredAt] })
       .returning({ id: dispenses.id });
     if (!inserted) {
-      const [existing] = await tx.select({ id: dispenses.id, sourceSha256: dispenses.sourceSha256 })
-        .from(dispenses).where(and(
+      const [existing] = await tx.select({ id: dispenses.id, sourceSha256: sampleProfileExports.sourceSha256 })
+        .from(dispenses).leftJoin(sampleProfileExports, eq(sampleProfileExports.dispenseId, dispenses.id)).where(and(
           eq(dispenses.pumpId, pump.id),
           eq(dispenses.cycleNumber, profile.dispense.cycleNumber),
           eq(dispenses.triggeredAt, profile.dispense.triggeredAt),
         ));
-      if (!existing || existing.sourceSha256 !== profile.dispense.sourceSha256) {
+      if (!existing || existing.sourceSha256 !== profile.sampleExport.sourceSha256) {
         throw new Error('A different file already exists for this pump, cycle, and trigger time; nothing was overwritten.');
       }
-      return { pumpId: pump.id, dispenseId: existing.id, imported: false, sampleCount: profile.trace.sampleCount };
+      return { pumpId: pump.id, dispenseId: existing.id, imported: false, sampleCount: profile.sampleExport.sampleCount };
     }
-    await tx.insert(dispenseTraces).values({ dispenseId: inserted.id, ...profile.trace });
-    return { pumpId: pump.id, dispenseId: inserted.id, imported: true, sampleCount: profile.trace.sampleCount };
+    await tx.insert(sampleProfileExports).values({ dispenseId: inserted.id, ...profile.sampleExport });
+    return { pumpId: pump.id, dispenseId: inserted.id, imported: true, sampleCount: profile.sampleExport.sampleCount };
   });
 }

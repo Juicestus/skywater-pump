@@ -12,7 +12,7 @@ import { createApp } from '../src/app.js';
 import * as schema from '../src/db/schema.js';
 import { importProfile } from '../src/import/import-profile.js';
 
-test('read API pagination, date filters, measurements, traces, and errors', async (t) => {
+test('read API pagination, date filters, measurements, and source-independent records', async (t) => {
   const url = process.env.TEST_DATABASE_URL;
   assert.ok(url, 'Set TEST_DATABASE_URL to a separate PostgreSQL test database');
   assert.notEqual(new URL(url).pathname, new URL(process.env.DATABASE_URL!).pathname,
@@ -106,26 +106,23 @@ test('read API pagination, date filters, measurements, traces, and errors', asyn
   assert.equal(detail.pressureMatchPct, '97');
   assert.equal(detail.refPressureMatchPct, '100');
   assert.equal(detail.referenceCycleNumber, 34812);
-  assert.equal(detail.sampleCount, 2152);
-  assert.equal(detail.traceAvailable, true);
   assert.equal(detail.triggeredAt, new Date(1776666114_000).toISOString());
-  assert.equal('traceCsv' in detail, false);
-  const withoutTrace = await get(`/dispenses/${newer[0].id}`);
-  assert.equal(withoutTrace.traceAvailable, false);
-  assert.equal(withoutTrace.sampleCount, null);
-  const trace = await get(`/dispenses/${imported.dispenseId}/trace`);
-  assert.equal(trace.sampleCount, 2152);
-  assert.deepEqual(Buffer.from(trace.sourceHeaderCsv + trace.traceCsv), bytes);
-  const download = await fetch(`${base}/dispenses/${imported.dispenseId}/trace.csv`);
-  assert.equal(download.status, 200);
-  assert.match(download.headers.get('content-type') ?? '', /text\/csv/);
-  assert.equal(download.headers.get('content-disposition'), `attachment; filename="dispense-${imported.dispenseId}.csv"`);
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  // The same API reads records created directly without any CSV export or sample row.
+  const directRecord = await get(`/dispenses/${newer[0].id}`);
+  assert.equal(directRecord.cycleNumber, 400);
+  assert.equal(directRecord.pressureMatchPct, null);
+  for (const response of [detail, directRecord]) {
+    assert.ok(Number.isFinite(Date.parse(response.recordedAt)));
+    for (const field of ['sourceFilename', 'sourceSha256', 'sourceMetadata', 'fileExportedAt',
+      'sourceHeaderCsv', 'traceCsv', 'sampleCount', 'traceAvailable']) {
+      assert.equal(field in response, false, `API must not expose fixture field ${field}`);
+    }
+  }
 
   for (const path of [
     '/pumps?limit=0', '/pumps?limit=201', '/pumps?limit=1.5', '/pumps?limit=1&limit=2',
     '/pumps?limit=9007199254740992', '/pumps?cursor=-1', '/pumps?unexpected=1',
-    '/pumps/0', '/pumps/abc', '/dispenses/1e2', '/dispenses/9007199254740992/trace',
+    '/pumps/0', '/pumps/abc', '/dispenses/1e2', '/dispenses/9007199254740992',
     `/pumps/${imported.pumpId}/dispenses?from=2026-04-20`,
     `/pumps/${imported.pumpId}/dispenses?from=2026-02-30T00:00:00Z`,
     `/pumps/${imported.pumpId}/dispenses?from=2026-04-20T24:00:00Z`,
@@ -138,7 +135,7 @@ test('read API pagination, date filters, measurements, traces, and errors', asyn
   for (const path of [
     '/pumps/9007199254740991', '/pumps/9007199254740991/dispenses',
     '/dispenses/9007199254740991', '/dispenses/9007199254740991/trace',
-    `/dispenses/${newer[0].id}/trace`, '/unknown',
+    `/dispenses/${imported.dispenseId}/trace`, `/dispenses/${imported.dispenseId}/trace.csv`, '/unknown',
   ]) {
     assert.equal(typeof (await get(path, 404)).message, 'string');
   }

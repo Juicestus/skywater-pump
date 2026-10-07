@@ -4,8 +4,9 @@ Candidate physical ERD for team discussion. Not yet conformed to any particular 
 
 The implemented PostgreSQL schema is defined in
 [`server/src/db/schema.ts`](../../server/src/db/schema.ts). It follows the later
-simplification: all profiles are dispense records, and the trace samples are
-stored as one uncompressed CSV record in `dispense_trace`. Separate
+simplification: dispense metadata and reference measurements share one domain
+record. The example CSV is isolated in `sample_profile_export` for development;
+the production trace storage model awaits the bridge data contract. Separate
 `reference_profile`, `reference_sample`, and `dispense_sample` tables from the
 diagram are not implemented. Reported reference comparison values remain on each
 dispense. The diagram below remains the original discussion draft.

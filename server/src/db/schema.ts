@@ -60,7 +60,7 @@ export const alarmEvents = pgTable('alarm_event', {
   check('alarm_event_severity_check', sql`${table.severityCode} between 0 and 4`),
 ]);
 
-// Exact decimals are strings in TypeScript, so the CSV's values are not rounded.
+// Exact decimal measurements are strings in TypeScript to avoid rounding.
 export const dispenses = pgTable('dispense', {
   id: id('dispense_id'),
   pumpId: bigint('pump_id', { mode: 'number' }).notNull().references(() => pumps.id),
@@ -77,11 +77,7 @@ export const dispenses = pgTable('dispense', {
   filtrationEndS: numeric('filtration_end_s'),
   cycleEndS: numeric('cycle_end_s'),
   fillEndS: numeric('fill_end_s'),
-  sourceFilename: text('source_filename'),
-  sourceSha256: text('source_sha256'),
-  sourceMetadata: jsonb('source_metadata').$type<Record<string, string[]>>(),
-  fileExportedAt: time('file_exported_at'),
-  importedAt: time('imported_at').defaultNow().notNull(),
+  recordedAt: time('recorded_at').defaultNow().notNull(),
   readyPressurePsi: numeric('ready_pressure_psi'),
   readyCorrectionMl: numeric('ready_correction_ml'),
   pressureMatchPct: numeric('pressure_match_pct'),
@@ -123,21 +119,25 @@ export const dispenses = pgTable('dispense', {
   refMaxPressureTimeMs: numeric('ref_max_pressure_time_ms'),
   refMiniPressureMatchPct: numeric('ref_mini_pressure_match_pct'),
 }, (table) => [
-  // Include trigger time: cycle counters can reset. Reimports remain idempotent.
+  // Include trigger time: cycle counters can reset.
   uniqueIndex('dispense_identity_idx').on(table.pumpId, table.cycleNumber, table.triggeredAt),
   index('dispense_history_idx').on(table.pumpId, table.triggeredAt.desc(), table.id.desc()),
   check('dispense_sample_interval_check', sql`${table.sampleIntervalMs} > 0`),
 ]);
 
-export const dispenseTraces = pgTable('dispense_trace', {
+// Development fixture provenance only. This is not the bridge trace storage model.
+// Keep the original example export without imposing its format on pump records.
+export const sampleProfileExports = pgTable('sample_profile_export', {
   dispenseId: bigint('dispense_id', { mode: 'number' }).primaryKey()
     .references(() => dispenses.id, { onDelete: 'cascade' }),
+  sourceFilename: text('source_filename').notNull(),
+  sourceSha256: text('source_sha256').notNull(),
+  sourceMetadata: jsonb('source_metadata').$type<Record<string, string[]>>().notNull(),
+  fileExportedAt: time('file_exported_at'),
   sampleCount: integer('sample_count').notNull(),
-  // Keep the header and trace separately; concatenation reproduces the source CSV.
-  // No application compression and no per-sample database rows.
   sourceHeaderCsv: text('source_header_csv').notNull(),
   traceCsv: text('trace_csv').notNull(),
-}, (table) => [check('dispense_trace_sample_count_check', sql`${table.sampleCount} > 0`)]);
+}, (table) => [check('sample_profile_export_sample_count_check', sql`${table.sampleCount} > 0`)]);
 
 export type Pump = typeof pumps.$inferSelect;
 export type NewPump = typeof pumps.$inferInsert;

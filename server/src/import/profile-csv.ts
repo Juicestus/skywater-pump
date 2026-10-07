@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
-import type { NewDispense, NewPump } from '../db/schema.js';
+import { sampleProfileExports, type NewDispense, type NewPump } from '../db/schema.js';
 
 const decimalPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -58,7 +58,7 @@ export const summaryFields = {
 export type ParsedProfile = {
   pump: NewPump;
   dispense: Omit<NewDispense, 'pumpId'>;
-  trace: { sourceHeaderCsv: string; traceCsv: string; sampleCount: number };
+  sampleExport: Omit<typeof sampleProfileExports.$inferInsert, 'dispenseId'>;
 };
 
 export function parseProfileCsv(bytes: Uint8Array, sourceFilename: string): ParsedProfile {
@@ -145,10 +145,12 @@ export function parseProfileCsv(bytes: Uint8Array, sourceFilename: string): Pars
       filtrationEndS: decimal(field('FILTRATIONEND_SEC'), 'FILTRATIONEND_SEC'),
       cycleEndS: decimal(field('ENDOFCYCLE_SEC'), 'ENDOFCYCLE_SEC'),
       fillEndS: decimal(field('FILLEND_SEC'), 'FILLEND_SEC'),
+    },
+    sampleExport: {
       sourceFilename, sourceMetadata: { ...metadata },
       sourceSha256: createHash('sha256').update(bytes).digest('hex'),
       fileExportedAt: epoch(field('FILE_TIMESTAMP', 1), 'FILE_TIMESTAMP epoch'),
+      sourceHeaderCsv, traceCsv, sampleCount: samples.length,
     },
-    trace: { sourceHeaderCsv, traceCsv, sampleCount: samples.length },
   };
 }

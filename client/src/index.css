@@ -1,14 +1,15 @@
 :root {
-  --text: #d1d5db;
-  --text-h: #fff;
-  --bg: #000;
-  --surface: #0b0b0e;
-  --border: #2e303a;
-  --muted: #9ca3af;
-  --input-bg: #111;
-  --accent: #c084fc;
-  --accent-bg: rgba(192, 132, 252, 0.15);
-  --accent-border: rgba(192, 132, 252, 0.5);
+  --text: #333333;
+  --text-h: #111111;
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --border: #cccccc;
+  --muted: #6b6b6b;
+  --input-bg: #ffffff;
+  --grid: #e5e5e5;
+  --accent: #2f5f9e;
+  --accent-bg: rgba(47, 95, 158, 0.1);
+  --accent-border: rgba(47, 95, 158, 0.5);
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -16,7 +17,7 @@
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
-  color-scheme: dark;
+  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -91,7 +92,7 @@ input {
   box-sizing: border-box;
 
   &::placeholder {
-    color: #6b7280;
+    color: var(--muted);
   }
   &:focus {
     outline: none;

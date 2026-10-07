@@ -96,7 +96,7 @@
     position: fixed;
     inset: 0;
     z-index: 10;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.3);
   }
 
   .dashboard-main {
@@ -140,7 +140,7 @@
 }
 
 .chart-grid {
-  stroke: #1f2028;
+  stroke: var(--grid);
   stroke-width: 1;
 }
 

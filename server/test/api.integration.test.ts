@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { migrateDatabase } from '../src/db/migrate.js';
+import { testTraceStore } from './trace-store.js';
 import { inArray, sql } from 'drizzle-orm';
 import pg from 'pg';
 import '../src/config.js';
 import { createApp } from '../src/app.js';
 import * as schema from '../src/db/schema.js';
 import { importProfile } from '../src/import/import-profile.js';
-import { saveNativeTrace } from '../src/db/traces.js';
+import { saveNativeTraces } from '../src/db/traces.js';
 import { parseProfileCsv } from '../src/import/profile-csv.js';
 
 test('read API pagination, date filters, measurements, and source-independent records', async (t) => {
@@ -21,6 +21,7 @@ test('read API pagination, date filters, measurements, and source-independent re
     'The test database must have a different name from the app database');
   const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 });
   const db = drizzle(pool, { schema });
+  const store = await testTraceStore(t);
   const pumpIds: number[] = [];
   let server: Server | undefined;
   t.after(async () => {
@@ -34,11 +35,11 @@ test('read API pagination, date filters, measurements, and source-independent re
       await pool.end();
     }
   });
-  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  await migrateDatabase(db, store);
   const sample = await readFile(new URL('../../bridge/Docs/SampleProfile.csv', import.meta.url));
   const serial = `API-${crypto.randomUUID()}`;
   const bytes = Buffer.from(sample.toString().replace('ML08333', serial));
-  const imported = await importProfile(db, bytes, 'api-test.csv');
+  const imported = await importProfile(db, bytes, 'api-test.csv', store);
   pumpIds.push(imported.pumpId);
   const additionalPumps = await db.insert(schema.pumps).values([
     { serialNumber: `EMPTY-${crypto.randomUUID()}`, connectionDetails: 'private-connection-settings' },
@@ -56,12 +57,11 @@ test('read API pagination, date filters, measurements, and source-independent re
   const [foreign] = await db.insert(schema.dispenses).values({
     pumpId: otherPumpId, cycleNumber: 1, triggeredAt: new Date(),
   }).returning({ id: schema.dispenses.id });
-  const directTrace = await saveNativeTrace(db, {
-    dispenseId: newer[0].id, channelKey: 'custom_signal', unit: 'psi', valueKind: 'measurement',
+  const [directTrace] = await saveNativeTraces(db, newer[0].id, [{ channelKey: 'custom_signal', unit: 'psi', valueKind: 'measurement',
     values: ['1.23', null, '99999999999999.123456789'], offsetsMs: ['-1.5', '0', '0.1'],
-  });
+  }], store);
 
-  server = createApp(db, 'http://localhost:5173').listen(0, '127.0.0.1');
+  server = createApp(db, 'http://localhost:5173', store).listen(0, '127.0.0.1');
   await new Promise<void>((resolve, reject) => {
     server!.once('listening', resolve); server!.once('error', reject);
   });
@@ -118,6 +118,7 @@ test('read API pagination, date filters, measurements, and source-independent re
   assert.equal(directRecord.cycleNumber, 400);
   assert.equal(directRecord.pressureMatchPct, null);
   for (const response of [detail, directRecord]) {
+    assert.equal(JSON.stringify(response).includes('objectKey'), false);
     assert.ok(Number.isFinite(Date.parse(response.recordedAt)));
     for (const field of ['sourceFilename', 'sourceSha256', 'sourceMetadata', 'fileExportedAt',
       'sourceHeaderCsv', 'traceCsv', 'sampleCount', 'traceAvailable']) {
@@ -132,7 +133,7 @@ test('read API pagination, date filters, measurements, and source-independent re
   assert.equal(pressure.unit, 'psi');
   assert.equal(pressure.startOffsetMs, '-2000');
   assert.equal(pressure.sampleIntervalMs, '5');
-  const sourceValues = parseProfileCsv(bytes, 'api-test.csv').traces.find((trace) => trace.channelKey === 'dispense_pressure')!.values;
+  const sourceValues = parseProfileCsv(bytes, 'api-test.csv', store).traces.find((trace) => trace.channelKey === 'dispense_pressure')!.values;
   const allValues: Array<string | null> = [];
   let startIndex: number | null = 0;
   do {

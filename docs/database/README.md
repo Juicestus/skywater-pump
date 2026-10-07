@@ -5,8 +5,10 @@ Candidate physical ERD for team discussion. Not yet conformed to any particular 
 The implemented PostgreSQL schema is defined in
 [`server/src/db/schema.ts`](../../server/src/db/schema.ts). It follows the later
 simplification: dispense metadata and reference measurements share one domain
-record. Native channels and chunked numeric samples are stored in `dispense_trace`
-and `dispense_trace_chunk`, with regular or explicit per-sample timing. The example
+record. Channel metadata is stored in `dispense_trace`. Each dispense has a reference in
+`dispense_trace_object` to one immutable object containing all channel samples,
+with regular or explicit per-sample timing. The local object directory is
+configurable; samples are not stored in PostgreSQL. The example
 CSV is isolated in `sample_profile_export` for development. Bridge ingestion is
 separate and remains to be implemented. Separate
 `reference_profile`, `reference_sample`, and `dispense_sample` tables from the

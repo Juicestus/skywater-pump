@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
+import type { TraceObjectStore } from '../storage/trace-objects.js';
 import { readTracePage } from '../db/traces.js';
 import { allowedQuery, BadRequest, page, pagination, positiveId, timeRange, traceWindow } from './validation.js';
 
-export function createDataRouter(db: Database) {
+export function createDataRouter(db: Database, store: TraceObjectStore) {
   const router = Router();
 
   router.get('/pumps', async (req, res) => {
@@ -94,7 +95,7 @@ export function createDataRouter(db: Database) {
     const [trace] = await db.select().from(dispenseTraces)
       .where(and(eq(dispenseTraces.id, traceId), eq(dispenseTraces.dispenseId, dispenseId))).limit(1);
     if (!trace) { res.status(404).json({ message: 'Trace not found' }); return; }
-    res.json(await readTracePage(db, trace, startIndex, limit));
+    res.json(await readTracePage(db, trace, startIndex, limit, store));
   });
 
   return router;

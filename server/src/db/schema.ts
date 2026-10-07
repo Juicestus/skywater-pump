@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, index, integer, jsonb, numeric, pgTable,
-  text, timestamp, uniqueIndex, primaryKey,
+  text, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { TRACE_CHUNK_SIZE, type TraceValueKind } from './trace-format.js';
+import { type TraceValueKind } from './trace-format.js';
 
 const id = (name: string) => bigint(name, { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -148,27 +148,20 @@ export const dispenseTraces = pgTable('dispense_trace', {
     (${table.sampleIntervalMs} > 0 and ${table.sampleIntervalMs} < 'Infinity'::numeric)`),
 ]);
 
-export const dispenseTraceChunks = pgTable('dispense_trace_chunk', {
-  traceId: bigint('trace_id', { mode: 'number' }).notNull()
-    .references(() => dispenseTraces.id, { onDelete: 'cascade' }),
-  startIndex: integer('start_index').notNull(),
-  sampleValues: numeric('sample_values').array().$type<Array<string | null>>().notNull(),
-  offsetsMs: numeric('offsets_ms').array().$type<string[]>(),
+// One immutable object contains all channel samples for a dispense.
+export const dispenseTraceObjects = pgTable('dispense_trace_object', {
+  dispenseId: bigint('dispense_id', { mode: 'number' }).primaryKey()
+    .references(() => dispenses.id, { onDelete: 'cascade' }),
+  objectKey: text('object_key').notNull(),
+  sha256: text('sha256').notNull(),
+  byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+  formatVersion: integer('format_version').notNull(),
+  recordedAt: time('recorded_at').defaultNow().notNull(),
 }, (table) => [
-  primaryKey({ columns: [table.traceId, table.startIndex] }),
-  check('dispense_trace_chunk_start_check', sql`${table.startIndex} >= 0 and ${table.startIndex} % ${sql.raw(String(TRACE_CHUNK_SIZE))} = 0`),
-  check('dispense_trace_chunk_values_check', sql`cardinality(${table.sampleValues}) between 1 and ${sql.raw(String(TRACE_CHUNK_SIZE))}
-    and array_ndims(${table.sampleValues}) = 1 and array_lower(${table.sampleValues}, 1) = 1
-    and array_position(${table.sampleValues}, 'NaN'::numeric) is null
-    and array_position(${table.sampleValues}, 'Infinity'::numeric) is null
-    and array_position(${table.sampleValues}, '-Infinity'::numeric) is null`),
-  check('dispense_trace_chunk_offsets_check', sql`${table.offsetsMs} is null or (
-    cardinality(${table.offsetsMs}) = cardinality(${table.sampleValues})
-    and array_ndims(${table.offsetsMs}) = 1 and array_lower(${table.offsetsMs}, 1) = 1
-    and array_position(${table.offsetsMs}, null) is null
-    and array_position(${table.offsetsMs}, 'NaN'::numeric) is null
-    and array_position(${table.offsetsMs}, 'Infinity'::numeric) is null
-    and array_position(${table.offsetsMs}, '-Infinity'::numeric) is null)`),
+  check('dispense_trace_object_key_check', sql`${table.objectKey} = 'traces/' || ${table.sha256} || '.json'`),
+  check('dispense_trace_object_hash_check', sql`${table.sha256} ~ '^[a-f0-9]{64}$'`),
+  check('dispense_trace_object_size_check', sql`${table.byteLength} > 0`),
+  check('dispense_trace_object_version_check', sql`${table.formatVersion} = 1`),
 ]);
 
 // Development fixture provenance only. This is not the bridge trace storage model.

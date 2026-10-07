@@ -1,68 +1,46 @@
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Database } from './client.js';
-import { dispenseTraceChunks, dispenseTraces } from './schema.js';
-import { TRACE_CHUNK_SIZE, validateNativeTrace, type NativeTraceInput } from './trace-format.js';
+import { dispenseTraceObjects, dispenseTraces, dispenses } from './schema.js';
+import { compareDecimals, sampleOffset, type NativeTraceSeries } from './trace-format.js';
+import { LocalTraceObjectStore, type TraceObjectStore } from '../storage/trace-objects.js';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
-// Persists decoded domain data inside the caller's transaction. No source/polling assumptions.
-export async function insertNativeTrace(tx: Transaction, input: NativeTraceInput) {
-  validateNativeTrace(input);
-  const [trace] = await tx.insert(dispenseTraces).values({
-    dispenseId: input.dispenseId, channelKey: input.channelKey, unit: input.unit,
-    valueKind: input.valueKind, sampleCount: input.values.length,
-    startOffsetMs: input.offsetsMs?.[0] ?? input.startOffsetMs!,
-    sampleIntervalMs: input.offsetsMs === undefined ? input.sampleIntervalMs : null,
-  }).returning();
-  // Bounded writes even for long series; metadata and samples commit atomically.
-  for (let batch = 0; batch < input.values.length; batch += TRACE_CHUNK_SIZE * 64) {
-    const rows = [];
-    for (let startIndex = batch; startIndex < Math.min(input.values.length, batch + TRACE_CHUNK_SIZE * 64); startIndex += TRACE_CHUNK_SIZE) {
-      rows.push({ traceId: trace.id, startIndex,
-        sampleValues: input.values.slice(startIndex, startIndex + TRACE_CHUNK_SIZE),
-        offsetsMs: input.offsetsMs?.slice(startIndex, startIndex + TRACE_CHUNK_SIZE) ?? null });
-    }
-    await tx.insert(dispenseTraceChunks).values(rows);
-  }
-  return trace;
+// All channels of a dispense share one immutable object, independent of the input adapter.
+export async function insertNativeTraces(tx: Transaction, dispenseId: number, channels: NativeTraceSeries[], store: TraceObjectStore) {
+  if (!Number.isSafeInteger(dispenseId) || dispenseId <= 0) throw new Error('Invalid dispense ID');
+  const [parent] = await tx.select({ id: dispenses.id }).from(dispenses).where(eq(dispenses.id, dispenseId)).for('update');
+  if (!parent) throw new Error('Dispense not found');
+  const [existing] = await tx.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, dispenseId));
+  if (existing) throw new Error('Trace object already exists for this dispense');
+  // Publish first: a rollback can leave an unreferenced object, never a dangling committed reference.
+  const reference = await store.put({ version: 1, channels });
+  await tx.insert(dispenseTraceObjects).values({ dispenseId, ...reference });
+  return tx.insert(dispenseTraces).values(channels.map((c) => ({
+    dispenseId, channelKey: c.channelKey, unit: c.unit, valueKind: c.valueKind,
+    sampleCount: c.values.length, startOffsetMs: c.offsetsMs?.[0] ?? c.startOffsetMs!,
+    sampleIntervalMs: c.offsetsMs === undefined ? c.sampleIntervalMs : null,
+  }))).returning();
 }
 
-export function saveNativeTrace(db: Database, input: NativeTraceInput) {
-  return db.transaction((tx) => insertNativeTrace(tx, input));
+export function saveNativeTraces(db: Database, dispenseId: number, channels: NativeTraceSeries[], store: TraceObjectStore = new LocalTraceObjectStore()) {
+  return db.transaction((tx) => insertNativeTraces(tx, dispenseId, channels, store));
 }
 
-export async function readTracePage(db: Database, trace: typeof dispenseTraces.$inferSelect, startIndex: number, limit: number) {
+export async function readTracePage(db: Database, trace: typeof dispenseTraces.$inferSelect, startIndex: number, limit: number,
+  store: TraceObjectStore = new LocalTraceObjectStore()) {
+  const [reference] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, trace.dispenseId));
+  if (!reference) throw new Error('Missing trace object reference');
+  const document = await store.get(reference);
+  const channel = document.channels.find((c) => c.channelKey === trace.channelKey);
+  if (!channel || channel.values.length !== trace.sampleCount || channel.unit !== trace.unit || channel.valueKind !== trace.valueKind
+    || compareDecimals(channel.offsetsMs?.[0] ?? channel.startOffsetMs!, trace.startOffsetMs) !== 0
+    || (channel.offsetsMs === undefined
+      ? trace.sampleIntervalMs === null || compareDecimals(channel.sampleIntervalMs, trace.sampleIntervalMs) !== 0
+      : trace.sampleIntervalMs !== null)) throw new Error('Trace object does not match database metadata');
   const end = Math.min(startIndex + limit, trace.sampleCount);
-  if (startIndex >= trace.sampleCount) return { trace, startIndex, offsetsMs: [], values: [], nextStartIndex: null };
-  const firstChunk = Math.floor(startIndex / TRACE_CHUNK_SIZE) * TRACE_CHUNK_SIZE;
-  const lastChunk = Math.floor((end - 1) / TRACE_CHUNK_SIZE) * TRACE_CHUNK_SIZE;
-  const chunks = await db.select({
-    startIndex: dispenseTraceChunks.startIndex,
-    // pg's default numeric[] parser uses floating point; text[] keeps every decimal exact.
-    values: sql<Array<string | null>>`${dispenseTraceChunks.sampleValues}::text[]`,
-    offsetsMs: sql<string[] | null>`${dispenseTraceChunks.offsetsMs}::text[]`,
-  }).from(dispenseTraceChunks).where(and(eq(dispenseTraceChunks.traceId, trace.id),
-    gte(dispenseTraceChunks.startIndex, firstChunk), lte(dispenseTraceChunks.startIndex, lastChunk)))
-    .orderBy(asc(dispenseTraceChunks.startIndex));
-  const values: Array<string | null> = [];
-  let offsetsMs: string[] = [];
-  for (const [index, chunk] of chunks.entries()) {
-    if (chunk.startIndex !== firstChunk + index * TRACE_CHUNK_SIZE) throw new Error('Incomplete trace data');
-    const from = Math.max(0, startIndex - chunk.startIndex);
-    const to = Math.min(chunk.values.length, end - chunk.startIndex);
-    values.push(...chunk.values.slice(from, to));
-    if (trace.sampleIntervalMs === null) {
-      if (!chunk.offsetsMs) throw new Error('Missing trace timing');
-      offsetsMs.push(...chunk.offsetsMs.slice(from, to));
-    }
-  }
-  if (values.length !== end - startIndex) throw new Error('Incomplete trace data');
-  if (trace.sampleIntervalMs !== null) {
-    const { rows: [clock] } = await db.execute<{ offsets: string[] }>(sql`
-      select array_agg((${trace.startOffsetMs}::numeric + ${trace.sampleIntervalMs}::numeric * i)::text order by i) as offsets
-      from generate_series(${startIndex}::int, ${end - 1}::int) as i`);
-    offsetsMs = clock.offsets;
-  }
-  if (offsetsMs.length !== values.length) throw new Error('Incomplete trace timing');
+  const values = channel.values.slice(startIndex, end);
+  const offsetsMs = channel.offsetsMs?.slice(startIndex, end)
+    ?? values.map((_, index) => sampleOffset(channel.startOffsetMs!, channel.sampleIntervalMs!, startIndex + index));
   return { trace, startIndex, offsetsMs, values, nextStartIndex: end < trace.sampleCount ? end : null };
 }

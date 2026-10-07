@@ -1,4 +1,3 @@
-export const TRACE_CHUNK_SIZE = 2048;
 export type TraceValueKind = 'measurement' | 'code' | 'bitfield';
 
 // Exact arithmetic for timing conversion/validation; measurements remain decimal strings.
@@ -31,6 +30,14 @@ function formatDecimal(coefficient: bigint, scale: number): string {
   return `${coefficient < 0n ? '-' : ''}${result}`;
 }
 
+export function sampleOffset(start: string, interval: string, index: number): string {
+  const left = decimalParts(start);
+  const right = decimalParts(interval);
+  const scale = Math.max(left.scale, right.scale);
+  return formatDecimal(left.coefficient * 10n ** BigInt(scale - left.scale)
+    + right.coefficient * BigInt(index) * 10n ** BigInt(scale - right.scale), scale);
+}
+
 export function secondsToMilliseconds(value: string): string {
   const { coefficient, scale } = decimalParts(value);
   return formatDecimal(coefficient * 1000n, scale);
@@ -58,10 +65,10 @@ export type NativeTraceInput = NativeTraceSeries & { dispenseId: number };
 
 export function validateNativeTrace(input: NativeTraceInput) {
   if (!Number.isSafeInteger(input.dispenseId) || input.dispenseId <= 0) throw new Error('Invalid dispense ID');
-  if (!/^[a-z][a-z0-9_]{0,63}$/.test(input.channelKey)) throw new Error('Invalid channel key');
+  if (typeof input.channelKey !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(input.channelKey)) throw new Error('Invalid channel key');
   if (!['measurement', 'code', 'bitfield'].includes(input.valueKind)) throw new Error('Invalid trace value kind');
   if (input.unit !== null && (typeof input.unit !== 'string' || !input.unit.trim() || input.unit.length > 32)) throw new Error('Invalid trace unit');
-  if (!input.values.length || input.values.length > 2147483647) throw new Error('Invalid sample count');
+  if (!Array.isArray(input.values) || !input.values.length || input.values.length > 2147483647) throw new Error('Invalid sample count');
   for (const value of input.values) {
     if (value === null) continue; // Missing measurements retain their position on the time axis.
     const { coefficient, scale } = decimalParts(value);
@@ -71,6 +78,7 @@ export function validateNativeTrace(input: NativeTraceInput) {
     if (input.valueKind === 'bitfield' && coefficient < 0n) throw new Error('Bitfields must be non-negative');
   }
   if (input.offsetsMs !== undefined) {
+    if (!Array.isArray(input.offsetsMs)) throw new Error('Offsets must be an array');
     if (input.offsetsMs.length !== input.values.length) throw new Error('Offsets must match sample count');
     for (let i = 0; i < input.offsetsMs.length; i++) {
       decimalParts(input.offsetsMs[i]);

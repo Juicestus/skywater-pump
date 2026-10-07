@@ -79,7 +79,7 @@ npm run start -w server
 
 The schema is defined in `server/src/db/schema.ts`. Domain tables are `pump`,
 `pump_status`, `alarm_event`, `dispense`, `dispense_trace`, and
-`dispense_trace_chunk`. Measurements and reported reference
+`dispense_trace_object`. Measurements and reported reference
 values are queryable columns. A dispense can be recorded and queried without any
 file, export header, hash, or CSV data. `recordedAt` is when the record was saved;
 `triggeredAt` is when the pump action occurred.
@@ -97,21 +97,45 @@ Regular series store `startOffsetMs` and `sampleIntervalMs`; irregular series us
 explicit offsets and a null interval. Channels may have different timing and
 sample counts; the database does not impose a particular firmware's channel list.
 
-`dispense_trace_chunk` stores bounded PostgreSQL `numeric[]` arrays of up to 2048
-values, indexed by trace and starting sample index. Explicit offsets use another
-numeric array; regular timing requires no repeated timestamps. This keeps summary
-reads small, avoids a database row per measurement, and supports bounded sample
-reads. No application compression is used. Null values preserve missing samples
-without shifting the time axis. Decimal measurements and timing retain exact
-precision, including numeric arrays in the server's PostgreSQL driver.
+Each dispense points to one immutable, versioned JSON object containing all of
+its channels and sample arrays. `dispense_trace_object` stores its object key,
+SHA-256 checksum, byte length, and format version; `dispense_trace` contains only
+channel metadata. The samples live outside PostgreSQL. The local adapter writes
+under `server/data/trace-objects` by default; set `TRACE_OBJECT_DIR` in
+`server/.env` or the process environment to change it. Relative paths resolve
+against `server/`, regardless of the launch directory. This requires no Docker
+or cloud account. `TraceObjectStore` is the boundary for a future S3/GCS adapter;
+no cloud adapter is implemented yet.
 
-`saveNativeTrace` in `server/src/db/traces.ts` saves a decoded channel atomically.
-`insertNativeTrace` accepts an existing database transaction when several channels
-must commit together. These are database persistence helpers, not a bridge polling
-or ingestion pipeline. They validate finite values, code/bitfield integers,
-positive intervals, and strictly increasing explicit offsets. Existing channels
-are not silently replaced. The future collector's polling, assembly, retry, and
-checkpoint behavior remains undecided.
+The object format is independent of CSV and bridge protocols: decimal values
+are strings, missing values are null, and channels carry regular or explicit
+timing. No application compression is used. Summary and channel-list endpoints
+read PostgreSQL only. Sample requests read and verify the whole local object,
+then return the requested channel/page as ordinary JSON. Pagination limits the
+response size; it does not currently limit object-file reads or parsing.
+
+`saveNativeTraces(db, dispenseId, channels, store)` in `server/src/db/traces.ts`
+saves all decoded channels of one dispense together. `insertNativeTraces` accepts
+an existing database transaction. These are persistence helpers, not a bridge
+polling or ingestion pipeline. They validate finite decimal values, code/bitfield
+integers, positive intervals, and strictly increasing explicit offsets. A
+completed dispense object cannot be silently replaced or appended to; future
+collection must assemble it before saving. Polling, assembly, retry, and
+checkpoint behavior remain undecided.
+
+Objects are published atomically and durably before their database references
+commit. Checksums detect missing or corrupted data on reads. A failed transaction
+or a deleted dispense may leave an unreferenced object; automatic object deletion
+is deliberately absent because content-addressed objects may be shared by
+several records. Back up the object directory together with PostgreSQL. Restoring
+only the database does not restore trace samples.
+
+Stop the server before running `npm run db:migrate`. That command applies SQL
+migrations and externalizes existing numeric trace chunks, preserving trace IDs,
+metadata, and exact decimal samples. It verifies object writes before removing
+the legacy sample table. Failed writes/verifications retain the original samples
+and can be retried with the same command. Use this command rather than calling
+the Drizzle SQL migrator directly: the filesystem migration is part of the upgrade.
 
 All profiles use the same dispense tables; there are no separate reference-profile
 tables. Reference measurements remain on the dispense record.
@@ -204,7 +228,7 @@ parent dispense; they cannot be used under a different dispense URL.
 
 Invalid IDs, limits, cursors, date ranges, repeated parameters, and unknown query
 parameters return HTTP 400 with `{ "message": "..." }`. Missing pumps, dispenses,
-traces, and routes return HTTP 404. Unexpected database failures return HTTP 500
+traces, and routes return HTTP 404. Unexpected database or object-storage failures return HTTP 500
 without exposing connection details.
 
 ## Validation
@@ -227,13 +251,14 @@ concurrent imports, transaction rollback, cycle-counter reuse, database
 constraints, and the database health endpoint. They also exercise the read APIs,
 pagination with timestamp ties and microsecond precision, date filters, decimal
 measurements, records without any CSV fixture, and HTTP error responses. Native
-trace tests cover exact numeric arrays, regular/irregular timing, missing values,
-chunk boundaries, sample pagination, write rollback, constraints, cascading deletes,
-and concurrent development backfills. A migration
+trace tests cover exact object data, regular/irregular timing, missing values,
+sample pagination, concurrent immutable writes, corruption/missing-object errors,
+transaction rollback, reference cascades, and concurrent development backfills. A migration
 test verifies that existing example exports and recording times survive separation
-from the domain tables. Test files run
+from the domain tables; another verifies that native sample migration keeps the
+original database data on storage failures and can safely retry. Test files run
 sequentially because the rollback test temporarily installs a database trigger.
-They remove their own test records.
+They remove their own test records and use temporary object directories.
 
 ## Description
 

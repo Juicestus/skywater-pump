@@ -55,3 +55,56 @@ test('sample export migration preserves existing data and recording timestamps',
     await client.end();
   }
 });
+
+test('native sample migration verifies objects before removing legacy arrays and can retry failures', async (t) => {
+  const { drizzle } = await import('drizzle-orm/node-postgres');
+  const { eq } = await import('drizzle-orm');
+  const { migrateDatabase, externalizeLegacyTraces } = await import('../src/db/migrate.js');
+  const { testTraceStore } = await import('./trace-store.js');
+  const { readTracePage } = await import('../src/db/traces.js');
+  const schema = await import('../src/db/schema.js');
+  const url = process.env.TEST_DATABASE_URL;
+  assert.ok(url);
+  assert.notEqual(new URL(url).pathname, new URL(process.env.DATABASE_URL!).pathname);
+  const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000 });
+  const db = drizzle(pool, { schema });
+  const store = await testTraceStore(t);
+  let pumpId: number | undefined;
+  t.after(async () => {
+    try {
+      await pool.query('DROP TABLE IF EXISTS dispense_trace_chunk');
+      if (pumpId !== undefined) {
+        await db.delete(schema.dispenses).where(eq(schema.dispenses.pumpId, pumpId));
+        await db.delete(schema.pumps).where(eq(schema.pumps.id, pumpId));
+      }
+    } finally { await pool.end(); }
+  });
+  await migrateDatabase(db, store);
+  // Recreate the actual legacy sample table to exercise the upgrade on native data.
+  const legacy = await readFile(new URL('../drizzle/0002_native_traces.sql', import.meta.url), 'utf8');
+  await pool.query(legacy.slice(0, legacy.indexOf('CREATE TABLE "dispense_trace"')));
+  const [pump] = await db.insert(schema.pumps).values({ serialNumber: `UPGRADE-${crypto.randomUUID()}` }).returning();
+  pumpId = pump.id;
+  const [dispense] = await db.insert(schema.dispenses).values({ pumpId, cycleNumber: 1, triggeredAt: new Date() }).returning();
+  const traces = await db.insert(schema.dispenseTraces).values([
+    { dispenseId: dispense.id, channelKey: 'pressure', unit: 'psi', valueKind: 'measurement', sampleCount: 2, startOffsetMs: '-2000', sampleIntervalMs: '5' },
+    { dispenseId: dispense.id, channelKey: 'status', unit: null, valueKind: 'code', sampleCount: 2, startOffsetMs: '-1', sampleIntervalMs: null },
+  ]).returning();
+  await pool.query('INSERT INTO dispense_trace_chunk(trace_id,start_index,sample_values,offsets_ms) VALUES ($1,0,$2,null),($3,0,$4,$5)',
+    [traces[0].id, ['12345678901234567890.123456789', null], traces[1].id, ['-1', '2'], ['-1', '0.000000000001']]);
+  await assert.rejects(externalizeLegacyTraces(db, {
+    put: async () => { throw new Error('forced object write failure'); }, get: store.get.bind(store),
+  }), /failure/);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM dispense_trace_chunk')).rows[0].n, 2);
+  assert.equal((await db.select().from(schema.dispenseTraceObjects)).length, 0);
+  await assert.rejects(externalizeLegacyTraces(db, {
+    put: store.put.bind(store), get: async () => { throw new Error('forced verification failure'); },
+  }), /verification/);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM dispense_trace_chunk')).rows[0].n, 2);
+  await externalizeLegacyTraces(db, store);
+  assert.equal((await pool.query("SELECT to_regclass('public.dispense_trace_chunk') AS name")).rows[0].name, null);
+  assert.deepEqual((await readTracePage(db, traces[0], 0, 2, store)).values, ['12345678901234567890.123456789', null]);
+  assert.deepEqual((await readTracePage(db, traces[1], 0, 2, store)).offsetsMs, ['-1', '0.000000000001']);
+  assert.deepEqual((await db.select().from(schema.dispenseTraces).where(eq(schema.dispenseTraces.dispenseId, dispense.id))).map((r) => r.id), traces.map((r) => r.id));
+  await migrateDatabase(db, store);
+});

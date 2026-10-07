@@ -1,9 +1,15 @@
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
 
 // Resolve relative to the server package, for both src/ and compiled dist/.
 // Explicit environment variables take precedence over server/.env.
 loadEnv({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
+
+export function traceObjectDirectory() {
+  // Relative settings are resolved against server/, regardless of the launch directory.
+  return resolve(fileURLToPath(new URL('../', import.meta.url)), process.env.TRACE_OBJECT_DIR ?? 'data/trace-objects');
+}
 
 function positiveInteger(value: string | undefined, fallback: number, name: string): number {
   const parsed = value === undefined ? fallback : Number(value);

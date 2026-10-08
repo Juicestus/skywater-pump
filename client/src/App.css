@@ -228,7 +228,34 @@
 .connect-panels {
   flex-grow: 1;
   display: flex;
-  gap: 16px;
+}
+
+.connect-gutter {
+  width: 16px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Grip: three short side-by-side vertical lines (middle line plus two shadows) */
+.connect-gutter::before {
+  content: '';
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--muted);
+  box-shadow:
+    -4px 0 0 var(--muted),
+    4px 0 0 var(--muted);
+}
+
+.connect-gutter:hover,
+.connect-gutter:active {
+  background: linear-gradient(var(--border), var(--border)) center / 2px 100% no-repeat;
 }
 
 .panel {
@@ -243,6 +270,88 @@
   flex-shrink: 0;
 }
 
+.connect-side {
+  padding: 12px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 8px 12px;
+}
+
+.connect-side > label {
+  align-self: center;
+}
+
+/* Combobox: text box with a list attached directly underneath */
+
+.combobox {
+  position: relative;
+  min-width: 0;
+}
+
+.combobox input {
+  width: 100%;
+  padding-right: 32px;
+  cursor: pointer;
+}
+
+/* Square off the bottom corners while open so the list looks attached */
+.combobox.open input {
+  border-color: var(--accent);
+  border-radius: 6px 6px 0 0;
+}
+
+/* Inverted triangle; flips upward while open */
+.combobox-arrow {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin-top: -3px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--muted);
+  pointer-events: none;
+  transition: transform 0.15s;
+}
+
+.combobox.open .combobox-arrow {
+  transform: rotate(180deg);
+}
+
+.combobox-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-top-color: var(--border);
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+
+  li {
+    padding: 8px 12px;
+    cursor: pointer;
+    color: var(--text-h);
+  }
+
+  li.active {
+    background: var(--accent-bg);
+  }
+
+  .combobox-empty {
+    color: var(--muted);
+    cursor: default;
+  }
+}
+
 .connect-main {
   flex-grow: 1;
   min-width: 0;
@@ -254,7 +363,11 @@
   }
 
   .connect-side {
-    width: auto;
+    width: auto !important;
+  }
+
+  .connect-gutter {
+    display: none;
   }
 
   .connect-side,

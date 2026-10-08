@@ -1,7 +1,9 @@
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
 } from 'react'
@@ -182,12 +184,139 @@ function PumpCard({
   )
 }
 
+const CONNECT_FIELDS = ['Server', 'Port', 'COM', 'Address'] as const
+// Placeholder options until the database populates these.
+const DUMMY_OPTIONS: Record<(typeof CONNECT_FIELDS)[number], string[]> = {
+  Server: ['Falcon', 'Badger', 'Juniper', 'Nimbus'],
+  Port: ['Harbor', 'Lighthouse', 'Pier', 'Dockside'],
+  COM: ['Pebble', 'Marble', 'Cobble', 'Flint'],
+  Address: ['Maple', 'Willow', 'Cedar', 'Aspen'],
+}
+const SIDE_MIN = 250
+const MAIN_MIN = 250
+
+// Text box with an attached dropdown list; typing filters the list, the arrow shows all of it.
+function Combobox({ id, options }: { id: string; options: string[] }) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const [value, setValue] = useState('')
+  const [open, setOpen] = useState(false)
+  const [filtering, setFiltering] = useState(false)
+  const [active, setActive] = useState(-1)
+
+  const query = value.trim().toLowerCase()
+  const shown = filtering ? options.filter((o) => o.toLowerCase().includes(query)) : options
+  const listId = `${id}-list`
+
+  useEffect(() => {
+    listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  const show = (filter: boolean) => {
+    setFiltering(filter)
+    setActive(-1)
+    setOpen(true)
+  }
+  const choose = (option: string) => {
+    setValue(option)
+    setOpen(false)
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!open) return show(false)
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((i) => Math.max(0, Math.min(shown.length - 1, i + step)))
+    } else if (e.key === 'Enter' && open && shown[active] !== undefined) {
+      e.preventDefault()
+      choose(shown[active])
+    } else if (e.key === 'Escape') {
+      setOpen(false)
+    }
+  }
+
+  return (
+    <div
+      className={`combobox${open ? ' open' : ''}`}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
+      <input
+        id={id}
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value)
+          show(true)
+        }}
+        onClick={() => (open ? setOpen(false) : show(false))}
+        onKeyDown={onKeyDown}
+      />
+      <span className="combobox-arrow" aria-hidden="true" />
+      {open && (
+        <ul className="combobox-list" id={listId} role="listbox" ref={listRef}>
+          {shown.length === 0 && <li className="combobox-empty">No matches</li>}
+          {shown.map((option, i) => (
+            <li
+              key={option}
+              id={`${id}-opt-${i}`}
+              role="option"
+              aria-selected={option === value}
+              className={i === active ? 'active' : undefined}
+              onMouseEnter={() => setActive(i)}
+              // mousedown + preventDefault keeps focus in the input so blur doesn't close first
+              onMouseDown={(e) => {
+                e.preventDefault()
+                choose(option)
+              }}
+            >
+              {option}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function ConnectPage() {
+  const panelsRef = useRef<HTMLDivElement>(null)
+  const [sideWidth, setSideWidth] = useState(300)
+
+  // Drag the gutter to resize the side panel; pointer capture keeps the drag alive off the gutter.
+  const onGutterDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onGutterMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId) || !panelsRef.current) return
+    const rect = panelsRef.current.getBoundingClientRect()
+    const max = rect.width - MAIN_MIN
+    setSideWidth(Math.max(SIDE_MIN, Math.min(max, e.clientX - rect.left)))
+  }
+
   return (
     <div className="connect-page">
       <h1>Connect</h1>
-      <div className="connect-panels">
-        <section className="panel connect-side" />
+      <div className="connect-panels" ref={panelsRef}>
+        <section className="panel connect-side" style={{ width: sideWidth }}>
+          {/* Real options will come from the database later */}
+          {CONNECT_FIELDS.map((field) => (
+            <Fragment key={field}>
+              <label htmlFor={`connect-${field}`}>{field}</label>
+              <Combobox id={`connect-${field}`} options={DUMMY_OPTIONS[field]} />
+            </Fragment>
+          ))}
+        </section>
+        <div
+          className="connect-gutter"
+          onPointerDown={onGutterDown}
+          onPointerMove={onGutterMove}
+        />
         <section className="panel connect-main" />
       </div>
     </div>

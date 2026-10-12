@@ -6,7 +6,6 @@
     "dev": "concurrently -n client,server -c cyan,magenta \"npm run dev -w client\" \"npm run dev -w server\"",
     "build": "npm run build -w client && npm run build -w server",
     "test": "npm test -w server",
-    "test:integration": "npm run test:integration -w server",
     "db:local:up": "docker compose -f compose.local.yml up -d --wait",
     "db:local:down": "docker compose -f compose.local.yml down",
     "db:generate": "npm run db:generate -w server",

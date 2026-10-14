@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1791394070344,
+      "tag": "0000_stiff_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791398804340,
+      "tag": "0001_isolate_sample_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791399823950,
+      "tag": "0002_native_traces",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791401094497,
+      "tag": "0003_trace_objects",
+      "breakpoints": true
+    }
+  ]
+}

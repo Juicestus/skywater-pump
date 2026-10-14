@@ -2,6 +2,19 @@
 
 Candidate physical ERD for team discussion. Not yet conformed to any particular database technology.
 
+The implemented PostgreSQL schema is defined in
+[`server/src/db/schema.ts`](../../server/src/db/schema.ts). It follows the later
+simplification: dispense metadata and reference measurements share one domain
+record. Channel metadata is stored in `dispense_trace`. Each dispense has a reference in
+`dispense_trace_object` to one immutable object containing all channel samples,
+with regular or explicit per-sample timing. The local object directory is
+configurable; samples are not stored in PostgreSQL. The example
+CSV is isolated in `sample_profile_export` for development. Bridge ingestion is
+separate and remains to be implemented. Separate
+`reference_profile`, `reference_sample`, and `dispense_sample` tables from the
+diagram are not implemented. Reported reference comparison values remain on each
+dispense. The diagram below remains the original discussion draft.
+
 ![Proposed pump database ERD](pump_database_erd.png)
 
 ## Boxes

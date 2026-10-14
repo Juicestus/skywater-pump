@@ -1,0 +1,21 @@
+# Development database for this computer. The application runs outside Docker.
+# Keep the existing local database and volume when the checkout folder changes.
+name: skywatermainworking
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: skywater
+      POSTGRES_USER: skywater
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-skywater_dev}
+    ports:
+      - "127.0.0.1:${LOCAL_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skywater -d skywater"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  postgres_data:

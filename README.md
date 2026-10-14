@@ -2,29 +2,50 @@
 
 ## For Demo Only
 
-Current Status: The client is a Vite + React starter page. There is no database or real data yet, so for now only the client needs to run.
+The client is a React demo. The backend has PostgreSQL/Drizzle storage and read APIs;
+live Entegris collection and the UI connection remain to be implemented.
 
 ### Prerequisites
 
-- **Node.js 20.19+ or 22.12+** (check with `node -v`)
+- **Node.js 20.19+ or 22.12+**
 - npm (comes with Node)
 
-2. Install dependencies from the repo root (this installs client and server packages):
+1. Install dependencies from the repo root:
    ```bash
    npm install
    ```
 
-3. Start the client:
+2. Start the client:
    ```bash
    npm run dev -w client
    ```
 
-4. Open the URL shown in the terminal, usually **http://localhost:5173**.
+3. Open the URL shown in the terminal, usually **http://localhost:5173**.
 
+## Backend development
+
+After installing dependencies, configure the server and start it with the client:
+
+```bash
+cp server/.env.example server/.env
+npm run db:local:up
+npm run db:migrate
+npm run dev
+```
+
+`db:local:up` uses Docker for a local development database. To use an existing
+PostgreSQL server, set `DATABASE_URL` in `server/.env` and skip that step.
+Docker is not required on the deployment computer. Stop the server before running
+migrations. The API defaults to port 5000.
+
+Optionally initialize the bridge submodule with `git submodule update --init --recursive`
+and run `npm run db:seed` to load the example CSV. Production data will come through
+the bridge. Trace samples are local files under `server/data/trace-objects`
+(configurable with `TRACE_OBJECT_DIR`); back them up together with PostgreSQL.
 
 ## Description
 
-During photolithography, front-end and back-end pumps work together, but they run on separate software systems that do not communicate with each other. This project delivers a MERN-stack web portal that aggregates this pump data into one accessible online database. Allowing maintenance staff to use information that was previously difficult to access. 
+During photolithography, front-end and back-end pumps work together, but they run on separate software systems that do not communicate with each other. This project delivers a React, Express, Node.js, and PostgreSQL web portal that aggregates this pump data into one accessible online database. Allowing maintenance staff to use information that was previously difficult to access.
 
 This project combines full-stack development, database design, systems integration, and industrial data in a real wafer-manufacturing enviornment.
 

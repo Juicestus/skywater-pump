@@ -1,24 +1,34 @@
-import 'dotenv/config';
-import express, { type ErrorRequestHandler } from 'express';
-import cors from 'cors';
-import mongoose from 'mongoose';
+import { createApp } from './app.js';
+import { serverSettings } from './config.js';
+import { createDatabase } from './db/client.js';
 
-const app = express();
+const { db, pool } = createDatabase();
+const { port, clientUrl } = serverSettings();
+try {
+  await pool.query('select 1');
+} catch {
+  console.error('Could not connect to PostgreSQL. Check DATABASE_URL and database availability.');
+  await pool.end();
+  process.exit(1);
+}
 
-app.use(cors({ origin: process.env.CLIENT_URL ?? 'http://localhost:5173' }));
-app.use(express.json());
+const server = createApp(db, clientUrl).listen(port, () => console.log(`server on :${port}`));
+server.on('error', async () => {
+  console.error(`Could not start server on port ${port}`);
+  await pool.end();
+  process.exitCode = 1;
+});
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
-
-const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ message: err instanceof Error ? err.message : 'Server error' });
-};
-app.use(errorHandler);
-
-const { MONGO_URI, PORT = 5000 } = process.env;
-if (!MONGO_URI) throw new Error('MONGO_URI is not set');
-
-await mongoose.connect(MONGO_URI);
-console.log('mongo connected');
-app.listen(Number(PORT), () => console.log(`server on :${PORT}`));
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  const timeout = setTimeout(() => process.exit(1), 10_000);
+  timeout.unref();
+  server.close(async () => {
+    await pool.end();
+    clearTimeout(timeout);
+  });
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

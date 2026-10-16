@@ -253,7 +253,34 @@
   grid-column: 1 / -1;
 }
 
-/* Profiling page: profile cards with add buttons above */
+/* Profiling page: profile table with add buttons above, graph below */
+
+/* On desktop the page fills the window: the table takes whatever height the heading, radio
+   buttons and graph leave, and only scrolls when its rows don't fit. Below three rows the
+   page scrolls instead. */
+@media (min-width: 769px) {
+  .profiling-page {
+    height: calc(100svh - 48px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .profiles {
+    flex-grow: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .profiles .profile-table-wrap {
+    flex-shrink: 1;
+    min-height: calc(4 * var(--row) + 2px);
+  }
+}
 
 .profiles-header {
   display: flex;
@@ -333,37 +360,166 @@
   }
 }
 
-.profile-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-  gap: 12px;
+/* One-choice row of traces under the table; picks what the graph plots */
+.trace-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--text-h);
+    cursor: pointer;
+  }
+
+  input {
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
 }
 
-.profile-card {
-  display: flex;
+/* Trace graph under the radio buttons; uPlot draws into it */
+.profile-chart {
+  position: relative;
+  margin-top: 12px;
+  padding: 8px 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
 }
 
-/* Letter strip down the left edge, with the remove button at its foot */
-.profile-strip {
-  width: 36px;
-  flex-shrink: 0;
+/* Stands in for the plot, at the same height, until a profile is added */
+.chart-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 8px 0;
-  background: var(--bg);
-  border-right: 1px solid var(--border);
+  justify-content: center;
+  height: 360px;
+  margin: 0;
+  font-size: 32px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.profile-letter {
-  margin: auto 0;
-  font-size: 22px;
-  font-weight: 500;
+/* Hover readout beside the cursor; flips to the left side past the chart's midpoint */
+.chart-readout {
+  position: absolute;
+  z-index: 1;
+  transform: translate(12px, -50%);
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
   color: var(--text-h);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+
+  &.flip {
+    transform: translate(calc(-100% - 12px), -50%);
+  }
+}
+
+.chart-readout-time {
+  color: var(--muted);
+}
+
+.chart-readout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-readout-swatch {
+  width: 10px;
+  height: 2px;
+}
+
+.chart-readout-label {
+  min-width: 2ch;
+  font-weight: 500;
+}
+
+/* Column headings stay pinned while the rows scroll */
+.profile-table-wrap {
+  --row: 34px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.profile-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  color: var(--text-h);
+
+  th,
+  td {
+    height: var(--row);
+    padding: 0 12px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--grid);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--bg);
+    border-bottom-color: var(--border);
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: none;
+  }
+
+  /* Name soaks up the spare width */
+  td:nth-child(5) {
+    width: 100%;
+  }
+}
+
+/* Letter column, with the line's color as a bar down its left edge */
+.profile-letter {
+  width: 3ch;
+  font-weight: 600;
+  color: var(--series, var(--text-h));
+  box-shadow: inset 4px 0 var(--series, transparent);
+}
+
+.profile-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    width: 9ch;
+    padding: 2px 6px;
+    font-size: 14px;
+
+    &[aria-invalid='true'] {
+      border-color: var(--error);
+    }
+  }
 }
 
 .profile-remove {
@@ -378,45 +534,18 @@
   }
 }
 
-.profile-fields {
-  flex-grow: 1;
-  min-width: 0;
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
-}
-
-.profile-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-
-  label,
-  .profile-label {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  input {
-    width: 100%;
-    padding: 4px 8px;
-
-    &[aria-invalid='true'] {
-      border-color: var(--error);
-    }
-  }
-}
-
-.profile-value {
-  color: var(--text-h);
-  overflow-wrap: anywhere;
-}
-
 .profile-error {
-  grid-column: 1 / -1;
   font-size: 13px;
   color: var(--error);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {

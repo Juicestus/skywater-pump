@@ -2,7 +2,9 @@ import {
   Fragment,
   useEffect,
   useRef,
+  useMemo,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -15,7 +17,9 @@ import {
   findPump,
   latestProfile,
   type Profile,
+  type TraceName,
 } from './mockProfiles'
+import { ProfileChart } from './ProfileChart'
 
 const NAV_ITEMS = ['Connect', 'Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
@@ -179,10 +183,46 @@ function StatusPage() {
   )
 }
 
-const MAX_PROFILES = 6
-const SLOT_LETTERS = 'ABCDEFGHIJ'.slice(0, MAX_PROFILES).split('')
+const MAX_PROFILES = 100
 
-// A card on the Profiling page: which pump it follows and which of its dispenses is loaded.
+// Spreadsheet-style labels: A…Z, then AA, AB, …
+function slotLabel(index: number) {
+  let label = ''
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    label = String.fromCharCode(65 + ((n - 1) % 26)) + label
+  }
+  return label
+}
+
+const SLOT_LETTERS = Array.from({ length: MAX_PROFILES }, (_, i) => slotLabel(i))
+
+const PRESSURE_AXIS = { yLabel: 'Pressure (psi)', unit: 'psi' }
+const POSITION_AXIS = { yLabel: 'Position (% of stroke)', unit: '%' }
+
+const TRACE_OPTIONS: { value: TraceName; label: string; yLabel: string; unit: string }[] = [
+  { value: 'dispensePressure', label: 'Dispense Pressure', ...PRESSURE_AXIS },
+  { value: 'dispensePosition', label: 'Dispense Position', ...POSITION_AXIS },
+  { value: 'fillPressure', label: 'Fill Pressure', ...PRESSURE_AXIS },
+  { value: 'fillPosition', label: 'Fill Position', ...POSITION_AXIS },
+]
+
+// Line colors repeat every ten letters; each letter keeps its color for as long as it's on screen.
+const SERIES_COLORS = [
+  '#2f5f9e',
+  '#d1603d',
+  '#3f8f5a',
+  '#b33a6b',
+  '#7a5ab8',
+  '#a07a1c',
+  '#2a8c99',
+  '#8c4a2f',
+  '#c23b3b',
+  '#5b6b7a',
+]
+const seriesColor = (letter: string) =>
+  SERIES_COLORS[SLOT_LETTERS.indexOf(letter) % SERIES_COLORS.length]
+
+// A row in the Profiling page's table: which pump it follows and which of its dispenses is loaded.
 interface Slot {
   key: number
   letter: string
@@ -291,7 +331,7 @@ function AddMenu({
   )
 }
 
-function ProfileCard({
+function ProfileRow({
   slot,
   onChange,
   onRemove,
@@ -303,10 +343,9 @@ function ProfileCard({
   const [draft, setDraft] = useState(String(slot.dispenseId))
   const [error, setError] = useState('')
   const pump = findPump(slot.pumpSerial)
-  const inputId = `profile-${slot.key}-dispense`
-  const errorId = `${inputId}-error`
+  const errorId = `profile-${slot.key}-error`
 
-  // Only dispenses recorded by this card's pump are accepted.
+  // Only dispenses recorded by this row's pump are accepted.
   const commit = () => {
     const text = draft.trim()
     const match = findProfile(Number(text))
@@ -319,25 +358,16 @@ function ProfileCard({
   }
 
   return (
-    <article className="profile-card">
-      <div className="profile-strip">
-        <span className="profile-letter">{slot.letter}</span>
-        <button
-          type="button"
-          className="profile-remove"
-          aria-label={`Remove profile ${slot.letter}`}
-          onClick={onRemove}
-        >
-          <TrashIcon />
-        </button>
-      </div>
-      <div className="profile-fields">
-        <div className="profile-field">
-          <label htmlFor={inputId}>Dispense ID</label>
+    <tr style={{ '--series': seriesColor(slot.letter) } as CSSProperties}>
+      <th scope="row" className="profile-letter">
+        {slot.letter}
+      </th>
+      <td>
+        <div className="profile-id">
           <input
-            id={inputId}
             inputMode="numeric"
             autoComplete="off"
+            aria-label={`Dispense ID for profile ${slot.letter}`}
             value={draft}
             aria-invalid={error !== ''}
             aria-describedby={error ? errorId : undefined}
@@ -351,36 +381,57 @@ function ProfileCard({
               }
             }}
           />
+          {error && (
+            <span className="profile-error" id={errorId}>
+              {error}
+            </span>
+          )}
         </div>
-        <div className="profile-field">
-          <span className="profile-label">Latest</span>
-          <span className="profile-value">{latestProfile(slot.pumpSerial).dispenseId}</span>
-        </div>
-        <div className="profile-field">
-          <span className="profile-label">Serial</span>
-          <span className="profile-value">{slot.pumpSerial}</span>
-        </div>
-        <div className="profile-field">
-          <span className="profile-label">Name</span>
-          <span className="profile-value">{pump?.name}</span>
-        </div>
-        {error && (
-          <p className="profile-error" id={errorId}>
-            {error}
-          </p>
-        )}
-      </div>
-    </article>
+      </td>
+      <td>{latestProfile(slot.pumpSerial).dispenseId}</td>
+      <td>{slot.pumpSerial}</td>
+      <td>{pump?.name}</td>
+      <td>
+        <button
+          type="button"
+          className="profile-remove"
+          aria-label={`Remove profile ${slot.letter}`}
+          onClick={onRemove}
+        >
+          <TrashIcon />
+        </button>
+      </td>
+    </tr>
   )
 }
 
 function ProfilingPage() {
   const [slots, setSlots] = useState<Slot[]>([])
   const [notice, setNotice] = useState('')
+  const [trace, setTrace] = useState<TraceName>('dispensePressure')
   const nextKey = useRef(0)
   const full = slots.length >= MAX_PROFILES
+  const traceOption = TRACE_OPTIONS.find((o) => o.value === trace)!
 
-  // New cards take the lowest free letters; anything past the cap is dropped.
+  const chartLines = useMemo(
+    () =>
+      slots.flatMap((slot) => {
+        const profile = findProfile(slot.dispenseId)
+        return profile
+          ? [
+              {
+                label: slot.letter,
+                color: seriesColor(slot.letter),
+                sampleMs: profile.sampleMs,
+                values: profile.traces[trace],
+              },
+            ]
+          : []
+      }),
+    [slots, trace],
+  )
+
+  // New rows take the lowest free letters; anything past the cap is dropped.
   const addProfiles = (profiles: Profile[]) => {
     const free = SLOT_LETTERS.filter((l) => !slots.some((s) => s.letter === l))
     const added = profiles.slice(0, free.length).map((p, i) => ({
@@ -389,7 +440,11 @@ function ProfilingPage() {
       pumpSerial: p.pumpSerial,
       dispenseId: p.dispenseId,
     }))
-    setSlots([...slots, ...added].sort((a, b) => a.letter.localeCompare(b.letter)))
+    setSlots(
+      [...slots, ...added].sort(
+        (a, b) => SLOT_LETTERS.indexOf(a.letter) - SLOT_LETTERS.indexOf(b.letter),
+      ),
+    )
     return added.length
   }
 
@@ -424,7 +479,7 @@ function ProfilingPage() {
   }
 
   return (
-    <>
+    <div className="profiling-page">
       <h1>Profiling</h1>
       <section className="profiles">
         <div className="profiles-header">
@@ -443,6 +498,12 @@ function ProfilingPage() {
             disabled={full}
             onPick={addChemical}
           />
+          <button type="button" className="flat-button">
+            Compare last 5 profiles
+          </button>
+          <button type="button" className="flat-button">
+            Compare last 10 profiles
+          </button>
           <span className="profiles-count">
             {slots.length}/{MAX_PROFILES}
           </span>
@@ -451,19 +512,52 @@ function ProfilingPage() {
         {slots.length === 0 ? (
           <p className="profiles-notice">No profiles yet. Add one above.</p>
         ) : (
-          <div className="profile-cards">
-            {slots.map((slot) => (
-              <ProfileCard
-                key={slot.key}
-                slot={slot}
-                onChange={(id) => updateSlot(slot.key, id)}
-                onRemove={() => removeSlot(slot.key)}
-              />
-            ))}
+          <div className="profile-table-wrap">
+            <table className="profile-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="visually-hidden">Profile</span>
+                  </th>
+                  <th scope="col">Dispense ID</th>
+                  <th scope="col">Latest</th>
+                  <th scope="col">Serial</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Remove</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {slots.map((slot) => (
+                  <ProfileRow
+                    key={slot.key}
+                    slot={slot}
+                    onChange={(id) => updateSlot(slot.key, id)}
+                    onRemove={() => removeSlot(slot.key)}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
+        <fieldset className="trace-picker" aria-label="Trace to plot">
+          {TRACE_OPTIONS.map((option) => (
+            <label key={option.value}>
+              <input
+                type="radio"
+                name="trace"
+                value={option.value}
+                checked={trace === option.value}
+                onChange={() => setTrace(option.value)}
+              />
+              {option.label}
+            </label>
+          ))}
+        </fieldset>
+        <ProfileChart lines={chartLines} yLabel={traceOption.yLabel} unit={traceOption.unit} />
       </section>
-    </>
+    </div>
   )
 }
 

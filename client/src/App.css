@@ -7,7 +7,7 @@
 }
 
 .sidebar {
-  width: 220px;
+  width: 260px;
   flex-shrink: 0;
   position: sticky;
   top: 0;
@@ -56,7 +56,7 @@
 }
 
 /* Narrow windows: sidebar becomes a slide-in menu behind a hamburger button */
-@media (max-width: 768px) {
+@media (max-width: 808px) {
   .dashboard {
     flex-direction: column;
   }
@@ -126,20 +126,68 @@
   background: var(--surface);
 }
 
-/* Side and main split the width 1:2 on desktop */
+/* Connection fields under the nav links in the sidebar */
 .connect-side {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 12px;
-  box-sizing: border-box;
+  margin-top: 16px;
+  padding: 16px 12px 0;
+  border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   gap: 8px 12px;
 }
 
+/* Small section heading for the connection fields */
+.connect-side > h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Heading doubles as the connection status */
+.connect-status {
+  &.disconnected {
+    color: var(--muted);
+  }
+  &.connecting {
+    color: #d97706;
+  }
+  &.connected {
+    color: #2e7d32;
+  }
+}
+
+.ellipsis-pad {
+  visibility: hidden;
+}
+
 .connect-side > label {
   align-self: center;
+}
+
+.connect-button {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding: 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  background: #a85450;
+  transition: background 0.15s;
+
+  &:hover {
+    background: #964643;
+  }
+}
+
+.mock-button {
+  grid-column: 1 / -1;
+  justify-content: center;
 }
 
 /* Combobox: text box with a list attached directly underneath */
@@ -258,7 +306,7 @@
 /* On desktop the page fills the window: the table takes whatever height the heading, radio
    buttons and graph leave, and only scrolls when its rows don't fit. Below three rows the
    page scrolls instead. */
-@media (min-width: 769px) {
+@media (min-width: 809px) {
   .profiling-page {
     height: calc(100svh - 48px);
     display: flex;
@@ -548,13 +596,9 @@
   white-space: nowrap;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 808px) {
   .connect-panels {
     flex-direction: column;
-  }
-
-  .connect-side {
-    flex: 1 0 auto;
   }
 
   .connect-main {

@@ -21,7 +21,7 @@ import {
 } from './mockProfiles'
 import { ProfileChart } from './ProfileChart'
 
-const NAV_ITEMS = ['Connect', 'Status', 'Profiling', 'Confirm', 'Export Data'] as const
+const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
 
 const CONNECT_FIELDS = ['Server', 'Port', 'COM', 'Address'] as const
@@ -129,27 +129,71 @@ function Combobox({ id, options }: { id: string; options: string[] }) {
   )
 }
 
-function ConnectPage() {
+type ConnectionStatus = 'disconnected' | 'connecting' | 'connected'
+
+const STATUS_LABELS: Record<ConnectionStatus, string> = {
+  disconnected: 'Not Connected',
+  connecting: 'Connecting',
+  connected: 'Connected',
+}
+
+// Cycles . → .. → ... while mounted; the unused dots stay in place (hidden) so the text doesn't shift.
+function AnimatedEllipsis() {
+  const [dots, setDots] = useState(1)
+
+  useEffect(() => {
+    const timer = setInterval(() => setDots((d) => (d % 3) + 1), 333)
+    return () => clearInterval(timer)
+  }, [])
+
   return (
-    <div className="connect-page">
-      <h1>Connect</h1>
-      <div className="connect-panels">
-        <section className="panel connect-side">
-          {/* Real options will come from the database later */}
-          {CONNECT_FIELDS.map((field) => (
-            <Fragment key={field}>
-              <label htmlFor={`connect-${field}`}>{field}</label>
-              <Combobox id={`connect-${field}`} options={DUMMY_OPTIONS[field]} />
-            </Fragment>
-          ))}
-        </section>
-        <DispensePanel />
-      </div>
-    </div>
+    <span aria-hidden="true">
+      {'.'.repeat(dots)}
+      <span className="ellipsis-pad">{'.'.repeat(3 - dots)}</span>
+    </span>
   )
 }
 
-// Shared by Connect (beside the side panel) and Status (full width).
+// Lives in the sidebar so the connection settings stay visible (and keep their values) on every page.
+function ConnectFields() {
+  const [status, setStatus] = useState<ConnectionStatus>('disconnected')
+
+  return (
+    <section className="connect-side" aria-labelledby="connect-title">
+      <h2 id="connect-title" className={`connect-status ${status}`} aria-live="polite">
+        {STATUS_LABELS[status]}
+        {status === 'connecting' && <AnimatedEllipsis />}
+      </h2>
+      {/* Real options will come from the database later */}
+      {CONNECT_FIELDS.map((field) => (
+        <Fragment key={field}>
+          <label htmlFor={`connect-${field}`}>{field}</label>
+          <Combobox id={`connect-${field}`} options={DUMMY_OPTIONS[field]} />
+        </Fragment>
+      ))}
+      {/* Not wired up yet */}
+      <button type="button" className="connect-button">
+        Connect!
+      </button>
+      {/* Testing aids: drive the status heading until a real connection exists */}
+      <button
+        type="button"
+        className="flat-button mock-button"
+        onClick={() => setStatus(status === 'connecting' ? 'disconnected' : 'connecting')}
+      >
+        {status === 'connecting' ? 'Mock connect stop' : 'Mock connect start'}
+      </button>
+      <button
+        type="button"
+        className="flat-button mock-button"
+        onClick={() => setStatus(status === 'connected' ? 'disconnected' : 'connected')}
+      >
+        {status === 'connected' ? 'Mock connect success off' : 'Mock connect success on'}
+      </button>
+    </section>
+  )
+}
+
 function DispensePanel() {
   return (
     <section className="panel connect-main">
@@ -570,7 +614,6 @@ function ExportDataPage() {
 }
 
 const PAGES: Record<Page, () => ReactElement> = {
-  Connect: ConnectPage,
   Status: StatusPage,
   Profiling: ProfilingPage,
   Confirm: ConfirmPage,
@@ -579,7 +622,7 @@ const PAGES: Record<Page, () => ReactElement> = {
 
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [page, setPage] = useState<Page>('Connect')
+  const [page, setPage] = useState<Page>('Status')
   const PageContent = PAGES[page]
 
   return (
@@ -624,6 +667,7 @@ function App() {
             {item}
           </button>
         ))}
+        <ConnectFields />
       </nav>
 
       <main className="dashboard-main">

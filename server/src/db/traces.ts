@@ -6,13 +6,15 @@ import { LocalTraceObjectStore, type TraceObjectStore } from '../storage/trace-o
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
+export class TraceObjectExists extends Error {}
+
 // All channels of a dispense share one immutable object, independent of the input adapter.
 export async function insertNativeTraces(tx: Transaction, dispenseId: number, channels: NativeTraceSeries[], store: TraceObjectStore) {
   if (!Number.isSafeInteger(dispenseId) || dispenseId <= 0) throw new Error('Invalid dispense ID');
   const [parent] = await tx.select({ id: dispenses.id }).from(dispenses).where(eq(dispenses.id, dispenseId)).for('update');
   if (!parent) throw new Error('Dispense not found');
   const [existing] = await tx.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, dispenseId));
-  if (existing) throw new Error('Trace object already exists for this dispense');
+  if (existing) throw new TraceObjectExists('Trace object already exists for this dispense');
   // Publish first: a rollback can leave an unreferenced object, never a dangling committed reference.
   const reference = await store.put({ version: 1, channels });
   await tx.insert(dispenseTraceObjects).values({ dispenseId, ...reference });

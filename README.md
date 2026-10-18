@@ -2,7 +2,7 @@
 
 ## For Demo Only
 
-The client is a React demo. The backend has PostgreSQL/Drizzle storage and read APIs;
+The client is a React demo. The backend has PostgreSQL/Drizzle storage and read/write APIs;
 live Entegris collection and the UI connection remain to be implemented.
 
 ### Prerequisites
@@ -42,6 +42,18 @@ Optionally initialize the bridge submodule with `git submodule update --init --r
 and run `npm run db:seed` to load the example CSV. Production data will come through
 the bridge. Trace samples are local files under `server/data/trace-objects`
 (configurable with `TRACE_OBJECT_DIR`); back them up together with PostgreSQL.
+
+To add custom demo records through the API, use the standard-library Python CLI:
+
+```bash
+python3 scripts/demo_data.py pump --serial DEMO-001 --name 'Demo pump' --chemical NEG
+# Use the returned pump ID:
+python3 scripts/demo_data.py dispense --pump-id 1 --cycle 101 --phase 90
+```
+
+See [demo data and write API](docs/demo-data.md) for waveform options, multiple
+channels, status/alarm records, and arbitrary field input. The UI still uses mock
+data until it is connected to these APIs.
 
 ## Description
 

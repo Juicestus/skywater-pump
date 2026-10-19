@@ -7,7 +7,7 @@
 }
 
 .sidebar {
-  width: 220px;
+  width: 260px;
   flex-shrink: 0;
   position: sticky;
   top: 0;
@@ -15,7 +15,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 24px 12px;
+  padding: 12px 12px;
   border-right: 1px solid var(--border);
   background: var(--bg);
   box-sizing: border-box;
@@ -56,7 +56,7 @@
 }
 
 /* Narrow windows: sidebar becomes a slide-in menu behind a hamburger button */
-@media (max-width: 768px) {
+@media (max-width: 808px) {
   .dashboard {
     flex-direction: column;
   }
@@ -126,20 +126,22 @@
   background: var(--surface);
 }
 
-/* Side and main split the width 1:2 on desktop */
-.connect-side {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 12px;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  gap: 8px 12px;
-}
+/* Pump dropdown under the nav links in the sidebar */
+.pump-side {
+  margin-top: 16px;
+  padding: 16px 12px 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 
-.connect-side > label {
-  align-self: center;
+  > label {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-h);
+  }
 }
 
 /* Combobox: text box with a list attached directly underneath */
@@ -253,65 +255,195 @@
   grid-column: 1 / -1;
 }
 
-/* Profiling page: profile cards with add buttons above */
+/* Profiling page: profile table with add buttons above, graph below */
 
-.profiles-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+/* On desktop the page fills the window: the table takes whatever height the heading, radio
+   buttons and graph leave, and only scrolls when its rows don't fit. Below three rows the
+   page scrolls instead. */
+@media (min-width: 809px) {
+  .profiling-page {
+    height: calc(100svh - 48px);
+    display: flex;
+    flex-direction: column;
+  }
 
-  h2 {
-    margin: 0 8px 0 0;
+  .profiles {
+    flex-grow: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .profiles .profile-table-wrap {
+    flex-shrink: 1;
+    min-height: calc(4 * var(--row) + 2px);
   }
 }
 
-.profiles-count,
-.profiles-notice {
-  font-size: 14px;
+/* Title row: "Profiling", then square icon buttons about the title's height, then the count */
+.profiling-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+
+  h1 {
+    margin: 0 4px 0 0;
+  }
+}
+
+.profiling-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profiles-count {
+  font-size: 16px;
   color: var(--muted);
 }
 
+/* Dispense ID errors from the table, one line per row, between the title and the table */
+.profiles-errors {
+  margin: -12px 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--error);
+}
+
 .profiles-notice {
+  font-size: 14px;
+  color: var(--muted);
   margin-bottom: 12px;
 }
 
-/* Small outlined button with no fill */
-.flat-button {
+/* Square outlined button holding just an icon; its name shows in a tooltip */
+.icon-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 14px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 1px solid var(--border);
   color: var(--text-h);
   background: transparent;
 
+  &:hover:not(:disabled) {
+    background: var(--accent-bg);
+  }
+
   &:disabled {
     color: var(--muted);
-    border-color: var(--border);
     cursor: not-allowed;
   }
+
+  @media (max-width: 1024px) {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Count badge on the hourglass, knocked out of the lines beneath it */
+.hourglass-count {
+  font: 700 11px var(--sans);
+  fill: currentColor;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Label under an icon button on hover or keyboard focus; hidden while its menu is open */
+.tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--surface);
+  background: var(--text-h);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.icon-button:hover + .tooltip,
+.icon-button:focus-visible + .tooltip {
+  visibility: visible;
+}
+
+.icon-button[aria-expanded='true'] + .tooltip {
+  visibility: hidden;
 }
 
 .add-menu {
   position: relative;
 }
 
-.add-menu-list {
+/* Dropdown under an add button: optional settings, a search box, then the matching choices */
+.add-menu-pop {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 10;
-  min-width: 100%;
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
+  min-width: 240px;
+  padding: 8px 0 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.add-menu-search {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px 4px;
+  padding: 4px 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.add-menu-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--text-h);
+
+  input {
+    width: 7ch;
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+}
+
+/* Scrolls once there are more choices than fit, e.g. a long list of pumps */
+.add-menu-list {
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .add-menu-empty {
+    padding: 6px 12px;
+    font-size: 14px;
+    color: var(--muted);
+  }
 
   button {
     display: block;
@@ -333,37 +465,216 @@
   }
 }
 
-.profile-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
-  gap: 12px;
+/* Checkboxes under the table, each with its line style; pick which traces the graph plots */
+.trace-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--text-h);
+    cursor: pointer;
+  }
+
+  input {
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
 }
 
-.profile-card {
-  display: flex;
+/* Trace graph under the radio buttons; uPlot draws into it */
+.profile-chart {
+  position: relative;
+  margin-top: 12px;
+  padding: 8px 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   overflow: hidden;
 }
 
-/* Letter strip down the left edge, with the remove button at its foot */
-.profile-strip {
-  width: 36px;
-  flex-shrink: 0;
+/* Stands in for the plot, at the same height, until a profile is added */
+.chart-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 8px 0;
-  background: var(--bg);
-  border-right: 1px solid var(--border);
+  justify-content: center;
+  height: 360px;
+  margin: 0;
+  font-size: 32px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
-.profile-letter {
-  margin: auto 0;
-  font-size: 22px;
-  font-weight: 500;
+/* Hover readout beside the cursor; flips to the left side past the chart's midpoint */
+.chart-readout {
+  position: absolute;
+  z-index: 1;
+  transform: translate(12px, -50%);
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
   color: var(--text-h);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+
+  &.flip {
+    transform: translate(calc(-100% - 12px), -50%);
+  }
+}
+
+.chart-readout-time {
+  color: var(--muted);
+}
+
+.chart-readout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-swatch {
+  flex-shrink: 0;
+}
+
+.chart-readout-label {
+  min-width: 2ch;
+  font-weight: 500;
+}
+
+/* Line nearest the cursor, the one the chart is focusing */
+.chart-readout-row.nearest {
+  font-weight: 600;
+}
+
+.chart-readout-more,
+.chart-readout-hint {
+  color: var(--muted);
+}
+
+.chart-readout-hint {
+  font-size: 12px;
+}
+
+/* Column headings stay pinned while the rows scroll */
+.profile-table-wrap {
+  --row: 34px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.profile-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  color: var(--text-h);
+
+  th,
+  td {
+    height: var(--row);
+    padding: 0 12px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--grid);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--bg);
+    border-bottom-color: var(--border);
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: none;
+  }
+
+  /* Each shown trace's reading at the chart's cursor; fixed width so numbers don't jump around */
+  .profile-reading {
+    min-width: 9ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Name soaks up the spare width */
+  .profile-name {
+    width: 100%;
+  }
+
+  /* The row under the mouse, whose lines the chart is highlighting */
+  tbody tr:hover > * {
+    background: var(--accent-bg);
+  }
+}
+
+/* Letter column, with the line's color as a bar down its left edge */
+.profile-letter {
+  font-weight: 600;
+  color: var(--series, var(--text-h));
+  box-shadow: inset 4px 0 var(--series, transparent);
+}
+
+/* Hidden profiles: off the chart, row grayed */
+.profile-hidden {
+  --series: var(--hidden);
+
+  > * {
+    color: var(--muted);
+  }
+
+  .profile-letter {
+    color: var(--hidden);
+  }
+}
+
+/* Eye toggle: open while the profile is plotted, crossed out while hidden */
+.profile-visibility {
+  display: flex;
+  padding: 4px;
+  border: none;
+  color: var(--text-h);
+  background: none;
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
+.profile-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    width: 9ch;
+    padding: 2px 6px;
+    font-size: 14px;
+
+    &[aria-invalid='true'] {
+      border-color: var(--error);
+    }
+  }
 }
 
 .profile-remove {
@@ -378,54 +689,19 @@
   }
 }
 
-.profile-fields {
-  flex-grow: 1;
-  min-width: 0;
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.profile-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-
-  label,
-  .profile-label {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  input {
-    width: 100%;
-    padding: 4px 8px;
-
-    &[aria-invalid='true'] {
-      border-color: var(--error);
-    }
-  }
-}
-
-.profile-value {
-  color: var(--text-h);
-  overflow-wrap: anywhere;
-}
-
-.profile-error {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  color: var(--error);
-}
-
-@media (max-width: 768px) {
+@media (max-width: 808px) {
   .connect-panels {
     flex-direction: column;
-  }
-
-  .connect-side {
-    flex: 1 0 auto;
   }
 
   .connect-main {

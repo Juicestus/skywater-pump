@@ -58,8 +58,11 @@ function alignLines(lines: ChartLine[]): uPlot.AlignedData {
   return [time, ...series]
 }
 
+// uPlot keeps the cursor's pin (its "lock") on the cursor object but leaves it out of its types.
+const cursorLock = (u: uPlot) => u.cursor as { _lock?: boolean }
+
 // Hovering reports the time under the cursor (null once it leaves) so the page can list every
-// line's value; clicking pins that time until the next click. `onCursor` must keep one identity
+// line's value; clicking pins that time until the next click, even across rebuilds. `onCursor` must keep one identity
 // (a state setter, say), or the chart is rebuilt on every render.
 export function ProfileChart({
   lines,
@@ -74,6 +77,9 @@ export function ProfileChart({
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<uPlot | null>(null)
+  // Where the cursor is pinned, if it is. Kept outside the chart, which is rebuilt whenever the
+  // lines change (a profile hidden, a trace added), so the new chart can pin the same time.
+  const pinRef = useRef<{ time: number; top: number } | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
 
   useEffect(() => {
@@ -108,7 +114,10 @@ export function ProfileChart({
         onCursor(null)
         return
       }
-      onCursor(u.data[0][idx])
+      const time = u.data[0][idx]
+      const pinned = cursorLock(u)._lock === true
+      pinRef.current = pinned ? { time, top } : null
+      onCursor(time)
       // Listed top to bottom as drawn, so the readout reads in the same order as the lines.
       const points = lines
         .flatMap((l, i) => {
@@ -127,9 +136,8 @@ export function ProfileChart({
         x: over.left - outer.left + left,
         y: over.top - outer.top + top,
         flip: left > over.width / 2,
-        time: u.data[0][idx],
-        // uPlot keeps the lock state on the cursor but leaves it out of its types
-        pinned: (u.cursor as { _lock?: boolean })._lock === true,
+        time,
+        pinned,
         hiddenRows: points.length - shown.length,
         rows: shown.map((p) => ({
           label: p.line.label,
@@ -139,6 +147,15 @@ export function ProfileChart({
           nearest: p === nearest && shown.length > 1,
         })),
       })
+    }
+
+    // Re-pin the previous chart's time once this one has drawn and its scales are set. Locking
+    // first means the cursor update records the pin rather than clearing it.
+    const pin = pinRef.current
+    const restorePin = (u: uPlot) => {
+      if (!pin) return
+      cursorLock(u)._lock = true
+      u.setCursor({ left: u.valToPos(pin.time, 'x'), top: pin.top })
     }
 
     const chart = new uPlot(
@@ -162,7 +179,7 @@ export function ProfileChart({
             points: { show: false },
           })),
         ],
-        hooks: { setCursor: [showCursor] },
+        hooks: { setCursor: [showCursor], ready: [restorePin] },
       },
       alignLines(lines),
       box,

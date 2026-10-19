@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useEffect,
   useRef,
   useMemo,
@@ -20,19 +19,13 @@ import {
   type Profile,
   type TraceName,
 } from './mockProfiles'
-import { ProfileChart } from './ProfileChart'
+import { LineSwatch, ProfileChart, type ChartAxis } from './ProfileChart'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
 
-const CONNECT_FIELDS = ['Server', 'Port', 'COM', 'Address'] as const
-// Placeholder options until the database populates these.
-const DUMMY_OPTIONS: Record<(typeof CONNECT_FIELDS)[number], string[]> = {
-  Server: ['Falcon', 'Badger', 'Juniper', 'Nimbus'],
-  Port: ['Harbor', 'Lighthouse', 'Pier', 'Dockside'],
-  COM: ['Pebble', 'Marble', 'Cobble', 'Flint'],
-  Address: ['Maple', 'Willow', 'Cedar', 'Aspen'],
-}
+// Every known pump, as menu and dropdown choices; searchable by serial or name.
+const PUMP_ITEMS = PUMPS.map((p) => ({ value: p.serial, label: `${p.serial} · ${p.name}` }))
 const QUICK_ACTIONS = [
   'Open to Vent',
   'Open to Dispense',
@@ -42,7 +35,15 @@ const QUICK_ACTIONS = [
 ] as const
 
 // Text box with an attached dropdown list; typing filters the list, the arrow shows all of it.
-function Combobox({ id, options }: { id: string; options: string[] }) {
+function Combobox({
+  id,
+  options,
+  placeholder,
+}: {
+  id: string
+  options: string[]
+  placeholder?: string
+}) {
   const listRef = useRef<HTMLUListElement>(null)
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
@@ -92,6 +93,7 @@ function Combobox({ id, options }: { id: string; options: string[] }) {
         id={id}
         role="combobox"
         autoComplete="off"
+        placeholder={placeholder}
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
@@ -130,96 +132,13 @@ function Combobox({ id, options }: { id: string; options: string[] }) {
   )
 }
 
-type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'failed'
-
-const STATUS_LABELS: Record<ConnectionStatus, string> = {
-  disconnected: 'Not Connected',
-  connecting: 'Connecting',
-  connected: 'Connected',
-  failed: 'CONNECTION FAILED!',
-}
-
-// Wifi arcs with a slash through them; sized to the surrounding text.
-function WifiOffIcon() {
+// Lives in the sidebar so the chosen pump stays visible (and keeps its value) on every page.
+// The bridge program talks to the pumps; this only picks among pumps already in the database.
+function PumpPicker() {
   return (
-    <svg
-      className="status-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M2 8.8a15 15 0 0 1 20 0" />
-      <path d="M5 12.6a10 10 0 0 1 14 0" />
-      <path d="M8.5 16.4a5 5 0 0 1 7 0" />
-      <path d="M12 20h.01" />
-      <path d="M3 3l18 18" />
-    </svg>
-  )
-}
-
-// Cycles . → .. → ... while mounted; the unused dots stay in place (hidden) so the text doesn't shift.
-function AnimatedEllipsis() {
-  const [dots, setDots] = useState(1)
-
-  useEffect(() => {
-    const timer = setInterval(() => setDots((d) => (d % 3) + 1), 333)
-    return () => clearInterval(timer)
-  }, [])
-
-  return (
-    <span aria-hidden="true">
-      {'.'.repeat(dots)}
-      <span className="ellipsis-pad">{'.'.repeat(3 - dots)}</span>
-    </span>
-  )
-}
-
-// Lives in the sidebar so the connection settings stay visible (and keep their values) on every page.
-function ConnectFields() {
-  const [status, setStatus] = useState<ConnectionStatus>('disconnected')
-
-  return (
-    <section className="connect-side" aria-labelledby="connect-title">
-      <h2 id="connect-title" className={`connect-status ${status}`} aria-live="polite">
-        {STATUS_LABELS[status]}
-        {status === 'connecting' && <AnimatedEllipsis />}
-        {status === 'failed' && <WifiOffIcon />}
-      </h2>
-      {/* Real options will come from the database later */}
-      {CONNECT_FIELDS.map((field) => (
-        <Fragment key={field}>
-          <label htmlFor={`connect-${field}`}>{field}</label>
-          <Combobox id={`connect-${field}`} options={DUMMY_OPTIONS[field]} />
-        </Fragment>
-      ))}
-      {/* Only drives the status heading for now; no real connection yet */}
-      <button
-        type="button"
-        className="connect-button"
-        onClick={() =>
-          setStatus(status === 'disconnected' || status === 'failed' ? 'connecting' : 'disconnected')
-        }
-      >
-        {status === 'disconnected' ? 'Connect!' : status === 'failed' ? 'Retry Connection' : 'Disconnect'}
-      </button>
-      {/* Testing aids: show the outcomes until a real connection exists */}
-      <button
-        type="button"
-        className="flat-button mock-button"
-        onClick={() => setStatus(status === 'connected' ? 'disconnected' : 'connected')}
-      >
-        {status === 'connected' ? 'Mock connect success off' : 'Mock connect success on'}
-      </button>
-      <button
-        type="button"
-        className="flat-button mock-button"
-        onClick={() => setStatus(status === 'failed' ? 'disconnected' : 'failed')}
-      >
-        {status === 'failed' ? 'Mock failure off' : 'Mock failure on'}
-      </button>
+    <section className="pump-side">
+      <label htmlFor="sidebar-pump">Pump</label>
+      <Combobox id="sidebar-pump" options={PUMP_ITEMS.map((p) => p.label)} placeholder="Search pumps…" />
     </section>
   )
 }
@@ -270,14 +189,12 @@ function slotLabel(index: number) {
 
 const SLOT_LETTERS = Array.from({ length: MAX_PROFILES }, (_, i) => slotLabel(i))
 
-const PRESSURE_AXIS = { yLabel: 'Pressure (psi)', unit: 'psi' }
-const POSITION_AXIS = { yLabel: 'Position (% of stroke)', unit: '%' }
-
-const TRACE_OPTIONS: { value: TraceName; label: string; yLabel: string; unit: string }[] = [
-  { value: 'dispensePressure', label: 'Dispense Pressure', ...PRESSURE_AXIS },
-  { value: 'dispensePosition', label: 'Dispense Position', ...POSITION_AXIS },
-  { value: 'fillPressure', label: 'Fill Pressure', ...PRESSURE_AXIS },
-  { value: 'fillPosition', label: 'Fill Position', ...POSITION_AXIS },
+// Each trace keeps its own dash so several can share the chart; color still tells profiles apart.
+const TRACE_OPTIONS: { value: TraceName; label: string; axis: ChartAxis; dash: number[] }[] = [
+  { value: 'dispensePressure', label: 'Dispense Pressure', axis: 'pressure', dash: [] },
+  { value: 'dispensePosition', label: 'Dispense Position', axis: 'position', dash: [8, 4] },
+  { value: 'fillPressure', label: 'Fill Pressure', axis: 'pressure', dash: [2, 3] },
+  { value: 'fillPosition', label: 'Fill Position', axis: 'position', dash: [8, 3, 2, 3] },
 ]
 
 // Line colors repeat every ten letters; each letter keeps its color for as long as it's on screen.
@@ -361,7 +278,22 @@ function TrashIcon() {
   )
 }
 
-// Small flat button that opens a list of choices underneath it.
+// Open eye while the profile is plotted; crossed out while it's hidden.
+function EyeIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+      <path
+        d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.75" />
+      {!open && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />}
+    </svg>
+  )
+}
+
 // Shown under the preceding button while it's hovered or keyboard-focused (see .tooltip).
 function Tooltip({ text }: { text: string }) {
   return (
@@ -371,40 +303,44 @@ function Tooltip({ text }: { text: string }) {
   )
 }
 
-function IconButton({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="tooltip-anchor">
-      <button type="button" className="icon-button" aria-label={label}>
-        {children}
-      </button>
-      <Tooltip text={label} />
-    </span>
-  )
-}
-
+// Small flat button that opens a searchable list of choices underneath it. Anything passed as
+// children sits above the search box, for settings that apply to whichever choice is picked.
 function AddMenu({
   label,
   icon,
   items,
   disabled,
   onPick,
+  children,
 }: {
   label: string
   icon: ReactNode
   items: { value: string; label: string }[]
   disabled: boolean
   onPick: (value: string) => void
+  children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const shown = items.filter((i) => i.label.toLowerCase().includes(query.trim().toLowerCase()))
+
+  const close = () => {
+    setOpen(false)
+    setQuery('')
+  }
+  const pick = (value: string) => {
+    close()
+    onPick(value)
+  }
 
   return (
     <div
       className="add-menu"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        if (!e.currentTarget.contains(e.relatedTarget)) close()
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setOpen(false)
+        if (e.key === 'Escape') close()
       }}
     >
       <button
@@ -417,31 +353,53 @@ function AddMenu({
         onClick={(e) => {
           // Safari doesn't focus clicked buttons; without focus, clicking away wouldn't close the menu
           e.currentTarget.focus()
-          setOpen((o) => !o)
+          if (open) close()
+          else setOpen(true)
         }}
       >
         {icon}
       </button>
       <Tooltip text={label} />
       {open && (
-        <ul className="add-menu-list" role="menu">
-          {items.map((item) => (
-            <li key={item.value} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                // mousedown + preventDefault keeps focus put so blur doesn't close the menu first
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setOpen(false)
-                  onPick(item.value)
-                }}
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="add-menu-pop">
+          {children}
+          <input
+            type="search"
+            className="add-menu-search"
+            placeholder="Search…"
+            aria-label={`Search: ${label}`}
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            // Enter takes the top match
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && shown.length > 0) {
+                e.preventDefault()
+                pick(shown[0].value)
+              }
+            }}
+          />
+          <ul className="add-menu-list" role="menu">
+            {shown.length === 0 && (
+              <li role="none" className="add-menu-empty">
+                No matches
+              </li>
+            )}
+            {shown.map((item) => (
+              <li key={item.value} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  // mousedown + preventDefault keeps focus put so blur doesn't close the menu first
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(item.value)}
+                >
+                  {item.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )
@@ -460,7 +418,7 @@ function ProfileRow({
 }: {
   slot: Slot
   error: string
-  isListed: (dispenseId: number) => boolean
+  isListed: (pumpSerial: string, dispenseId: number) => boolean
   onError: (message: string) => void
   onChange: (dispenseId: number) => void
   onToggle: () => void
@@ -470,17 +428,18 @@ function ProfileRow({
   const pump = findPump(slot.pumpSerial)
 
   // Only dispenses recorded by this row's pump, and not already in another row, are accepted.
+  // Dispense IDs repeat across pumps, so "already in the list" means same pump and same ID.
   const commit = () => {
     const text = draft.trim()
-    const match = findProfile(Number(text))
-    if (match && match.dispenseId !== slot.dispenseId && isListed(match.dispenseId)) {
-      onError(`Dispense ${match.dispenseId} is already in the list`)
+    const match = text ? findProfile(slot.pumpSerial, Number(text)) : undefined
+    if (!match) {
+      onError(text ? `No dispense ${text} for this pump` : 'Enter a dispense ID')
+    } else if (match.dispenseId !== slot.dispenseId && isListed(slot.pumpSerial, match.dispenseId)) {
+      onError(`Dispense ${match.dispenseId} of this pump is already in the list`)
       setDraft(String(slot.dispenseId))
-    } else if (text && match?.pumpSerial === slot.pumpSerial) {
+    } else {
       onError('')
       if (match.dispenseId !== slot.dispenseId) onChange(match.dispenseId)
-    } else {
-      onError(text ? `No dispense ${text} for this pump` : 'Enter a dispense ID')
     }
   }
 
@@ -490,15 +449,20 @@ function ProfileRow({
       style={slot.hidden ? undefined : ({ '--series': seriesColor(slot.letter) } as CSSProperties)}
     >
       <th scope="row" className="profile-letter">
+        {slot.letter}
+      </th>
+      <td>
         <button
           type="button"
+          className="profile-visibility"
           aria-pressed={!slot.hidden}
           aria-label={`Show profile ${slot.letter}`}
+          title={slot.hidden ? 'Show on chart' : 'Hide from chart'}
           onClick={onToggle}
         >
-          {slot.letter}
+          <EyeIcon open={!slot.hidden} />
         </button>
-      </th>
+      </td>
       <td>
         <div className="profile-id">
           <input
@@ -537,6 +501,8 @@ function ProfileRow({
   )
 }
 
+const DEFAULT_COMPARE_COUNT = 5
+
 function ProfilingPage() {
   const [slots, setSlots] = useState<Slot[]>([])
   const [notice, setNotice] = useState('')
@@ -549,40 +515,47 @@ function ProfilingPage() {
       else delete next[key]
       return next
     })
-  const [trace, setTrace] = useState<TraceName>('dispensePressure')
+  const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
+  // Kept as typed so the box can be cleared mid-edit; anything unusable falls back to the default.
+  const [compareDraft, setCompareDraft] = useState(String(DEFAULT_COMPARE_COUNT))
+  const typedCount = Math.floor(Number(compareDraft))
+  const compareCount =
+    typedCount >= 1 ? Math.min(typedCount, MAX_PROFILES) : DEFAULT_COMPARE_COUNT
   const nextKey = useRef(0)
   const full = slots.length >= MAX_PROFILES
-  const traceOption = TRACE_OPTIONS.find((o) => o.value === trace)!
-  const isListed = (dispenseId: number) => slots.some((s) => s.dispenseId === dispenseId)
+  const isListed = (pumpSerial: string, dispenseId: number) =>
+    slots.some((s) => s.pumpSerial === pumpSerial && s.dispenseId === dispenseId)
 
   // The newest of a pump's dispenses not already in the list, if any are left.
   const nextFreeProfile = (serial: string) =>
-    PROFILES.filter((p) => p.pumpSerial === serial && !isListed(p.dispenseId)).reduce<
+    PROFILES.filter((p) => p.pumpSerial === serial && !isListed(serial, p.dispenseId)).reduce<
       Profile | undefined
     >((a, b) => (!a || b.dispenseId > a.dispenseId ? b : a), undefined)
 
-  const pumpItems = PUMPS.filter((p) => nextFreeProfile(p.serial)).map((p) => ({
-    value: p.serial,
-    label: `${p.serial} · ${p.name}`,
-  }))
+  const pumpItems = PUMP_ITEMS.filter((p) => nextFreeProfile(p.value))
+
+  const toggleTrace = (name: TraceName) =>
+    setTraces(
+      TRACE_OPTIONS.map((o) => o.value).filter((v) =>
+        v === name ? !traces.includes(v) : traces.includes(v),
+      ),
+    )
 
   const chartLines = useMemo(
     () =>
       slots.flatMap((slot) => {
-        if (slot.hidden) return []
-        const profile = findProfile(slot.dispenseId)
-        return profile
-          ? [
-              {
-                label: slot.letter,
-                color: seriesColor(slot.letter),
-                sampleMs: profile.sampleMs,
-                values: profile.traces[trace],
-              },
-            ]
-          : []
+        const profile = findProfile(slot.pumpSerial, slot.dispenseId)
+        if (slot.hidden || !profile) return []
+        return TRACE_OPTIONS.filter((o) => traces.includes(o.value)).map((o) => ({
+          label: `${slot.letter} ${o.label}`,
+          color: seriesColor(slot.letter),
+          dash: o.dash,
+          axis: o.axis,
+          sampleMs: profile.sampleMs,
+          values: profile.traces[o.value],
+        }))
       }),
-    [slots, trace],
+    [slots, traces],
   )
 
   // New rows take the lowest free letters; anything past the cap is dropped.
@@ -613,7 +586,7 @@ function ProfilingPage() {
   const addChemical = (chemical: string) => {
     const wanted = PUMPS.filter((p) => p.chemical === chemical)
       .map((p) => latestProfile(p.serial))
-      .filter((p) => !isListed(p.dispenseId))
+      .filter((p) => !isListed(p.pumpSerial, p.dispenseId))
     if (wanted.length === 0) {
       setNotice(`All latest ${chemical} profiles are already shown.`)
       return
@@ -624,6 +597,25 @@ function ProfilingPage() {
         ? `Only room for ${count} of ${wanted.length} ${chemical} profiles (limit ${MAX_PROFILES}).`
         : '',
     )
+  }
+
+  // A pump's newest dispenses, newest first, skipping ones already on screen.
+  const addLatest = (serial: string) => {
+    const latest = PROFILES.filter((p) => p.pumpSerial === serial)
+      .sort((a, b) => b.dispenseId - a.dispenseId)
+      .slice(0, compareCount)
+    const wanted = latest.filter((p) => !isListed(serial, p.dispenseId))
+    const notes =
+      latest.length < compareCount ? [`${serial} has only ${latest.length} dispenses recorded.`] : []
+    if (wanted.length === 0) {
+      notes.push(`Its last ${latest.length} are already shown.`)
+    } else {
+      const count = addProfiles(wanted)
+      if (count < wanted.length) {
+        notes.push(`Only room for ${count} of ${wanted.length} (limit ${MAX_PROFILES}).`)
+      }
+    }
+    setNotice(notes.join(' '))
   }
 
   const updateSlot = (key: number, dispenseId: number) =>
@@ -657,12 +649,26 @@ function ProfilingPage() {
             disabled={full}
             onPick={addChemical}
           />
-          <IconButton label="Compare last 5 profiles">
-            <HourglassIcon count={5} />
-          </IconButton>
-          <IconButton label="Compare last 10 profiles">
-            <HourglassIcon count={10} />
-          </IconButton>
+          <AddMenu
+            label={`Compare last ${compareCount} profiles of a pump…`}
+            icon={<HourglassIcon count={compareCount} />}
+            items={PUMP_ITEMS}
+            disabled={full}
+            onPick={addLatest}
+          >
+            <label className="add-menu-count">
+              Compare last
+              <input
+                type="number"
+                min={1}
+                max={MAX_PROFILES}
+                value={compareDraft}
+                onChange={(e) => setCompareDraft(e.target.value)}
+                onBlur={() => setCompareDraft(String(compareCount))}
+              />
+              profiles of:
+            </label>
+          </AddMenu>
         </div>
         <span className="profiles-count">
           {slots.length}/{MAX_PROFILES}
@@ -689,7 +695,10 @@ function ProfilingPage() {
             <table className="profile-table">
               <thead>
                 <tr>
-                  <th scope="col">Show/Hide</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Profile</span>
+                  </th>
+                  <th scope="col">Show</th>
                   <th scope="col">Dispense ID</th>
                   <th scope="col">Latest</th>
                   <th scope="col">Serial</th>
@@ -716,21 +725,23 @@ function ProfilingPage() {
             </table>
           </div>
         )}
-        <fieldset className="trace-picker" aria-label="Trace to plot">
+        <fieldset className="trace-picker" aria-label="Traces to plot">
           {TRACE_OPTIONS.map((option) => (
             <label key={option.value}>
               <input
-                type="radio"
-                name="trace"
-                value={option.value}
-                checked={trace === option.value}
-                onChange={() => setTrace(option.value)}
+                type="checkbox"
+                checked={traces.includes(option.value)}
+                onChange={() => toggleTrace(option.value)}
               />
               {option.label}
+              <LineSwatch color="currentColor" dash={option.dash} />
             </label>
           ))}
         </fieldset>
-        <ProfileChart lines={chartLines} yLabel={traceOption.yLabel} unit={traceOption.unit} />
+        <ProfileChart
+          lines={chartLines}
+          emptyText={traces.length === 0 ? 'Trace Not Selected' : 'Profile Not Selected'}
+        />
       </section>
     </div>
   )
@@ -798,7 +809,7 @@ function App() {
             {item}
           </button>
         ))}
-        <ConnectFields />
+        <PumpPicker />
       </nav>
 
       <main className="dashboard-main">

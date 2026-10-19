@@ -32,8 +32,14 @@ export const CHEMICALS = [...new Set(PUMPS.map((p) => p.chemical))]
 
 const SAMPLE_MS = 20
 const DURATION_MS = 3000
-const DISPENSES_PER_PUMP = 3
-const FIRST_ID = 73171
+const DISPENSES_PER_PUMP = 10
+// Each pump numbers its own dispenses, so IDs repeat across pumps (the first two overlap here).
+const FIRST_IDS: Record<string, number> = {
+  ML07805: 73171,
+  ML07811: 73175,
+  ML08142: 41020,
+  ML08157: 18833,
+}
 const FIRST_RECORDED = Date.parse('2026-10-09T08:00:00Z')
 
 // Seeded random numbers, so the mock traces look the same on every reload.
@@ -79,12 +85,12 @@ function mockTraces(seed: number): Record<TraceName, number[]> {
   return traces
 }
 
-// Dispense IDs count up across all pumps, round by round, like a shared recorder would assign them.
+// Pumps take turns dispensing; each one's dispense IDs count up from its own starting point.
 export const PROFILES: Profile[] = Array.from({ length: DISPENSES_PER_PUMP }, (_, cycle) =>
   PUMPS.map((pump, p) => {
     const n = cycle * PUMPS.length + p
     return {
-      dispenseId: FIRST_ID + n,
+      dispenseId: FIRST_IDS[pump.serial] + cycle,
       pumpSerial: pump.serial,
       recordedAt: new Date(FIRST_RECORDED + n * 17 * 60_000).toISOString(),
       sampleMs: SAMPLE_MS,
@@ -94,8 +100,9 @@ export const PROFILES: Profile[] = Array.from({ length: DISPENSES_PER_PUMP }, (_
 ).flat()
 
 export const findPump = (serial: string) => PUMPS.find((p) => p.serial === serial)
-export const findProfile = (dispenseId: number) =>
-  PROFILES.find((p) => p.dispenseId === dispenseId)
+// Dispense IDs are only unique within a pump, so lookups need both.
+export const findProfile = (pumpSerial: string, dispenseId: number) =>
+  PROFILES.find((p) => p.pumpSerial === pumpSerial && p.dispenseId === dispenseId)
 
 export function latestProfile(serial: string): Profile {
   return PROFILES.filter((p) => p.pumpSerial === serial).reduce((a, b) =>

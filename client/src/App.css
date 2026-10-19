@@ -126,78 +126,22 @@
   background: var(--surface);
 }
 
-/* Connection fields under the nav links in the sidebar */
-.connect-side {
+/* Pump dropdown under the nav links in the sidebar */
+.pump-side {
   margin-top: 16px;
   padding: 16px 12px 0;
   border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  gap: 8px 12px;
-}
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 
-/* Small section heading for the connection fields */
-.connect-side > h2 {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-/* Heading doubles as the connection status */
-.connect-status {
-  &.disconnected {
-    color: var(--muted);
+  > label {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-h);
   }
-  &.connecting {
-    color: #d97706;
-  }
-  &.connected {
-    color: #2e7d32;
-  }
-  &.failed {
-    color: #d32f2f;
-  }
-}
-
-.status-icon {
-  width: 1em;
-  height: 1em;
-  margin-left: 6px;
-  vertical-align: -0.125em;
-}
-
-.ellipsis-pad {
-  visibility: hidden;
-}
-
-.connect-side > label {
-  align-self: center;
-}
-
-.connect-button {
-  grid-column: 1 / -1;
-  margin-top: 8px;
-  padding: 14px;
-  border: none;
-  border-radius: 8px;
-  font-size: 18px;
-  font-weight: 700;
-  color: #fff;
-  background: #a85450;
-  transition: background 0.15s;
-
-  &:hover {
-    background: #964643;
-  }
-}
-
-.mock-button {
-  grid-column: 1 / -1;
-  justify-content: center;
 }
 
 /* Combobox: text box with a list attached directly underneath */
@@ -378,24 +322,6 @@
   margin-bottom: 12px;
 }
 
-/* Small outlined button with no fill */
-.flat-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 14px;
-  border: 1px solid var(--border);
-  color: var(--text-h);
-  background: transparent;
-
-  &:disabled {
-    color: var(--muted);
-    border-color: var(--border);
-    cursor: not-allowed;
-  }
-}
-
 /* Square outlined button holding just an icon; its name shows in a tooltip */
 .icon-button {
   display: inline-flex;
@@ -466,19 +392,58 @@
   position: relative;
 }
 
-.add-menu-list {
+/* Dropdown under an add button: optional settings, a search box, then the matching choices */
+.add-menu-pop {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 10;
-  min-width: 100%;
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
+  min-width: 240px;
+  padding: 8px 0 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.add-menu-search {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px 4px;
+  padding: 4px 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.add-menu-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--text-h);
+
+  input {
+    width: 7ch;
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+}
+
+/* Scrolls once there are more choices than fit, e.g. a long list of pumps */
+.add-menu-list {
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .add-menu-empty {
+    padding: 6px 12px;
+    font-size: 14px;
+    color: var(--muted);
+  }
 
   button {
     display: block;
@@ -500,7 +465,7 @@
   }
 }
 
-/* One-choice row of traces under the table; picks what the graph plots */
+/* Checkboxes under the table, each with its line style; pick which traces the graph plots */
 .trace-picker {
   display: flex;
   flex-wrap: wrap;
@@ -581,9 +546,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.chart-readout-swatch {
-  width: 10px;
-  height: 2px;
+.line-swatch {
+  flex-shrink: 0;
 }
 
 .chart-readout-label {
@@ -633,28 +597,19 @@
   }
 
   /* Name soaks up the spare width */
-  td:nth-child(5) {
+  td:nth-child(6) {
     width: 100%;
   }
 }
 
-/* Letter column, with the line's color as a bar down its left edge. The letter toggles the line. */
+/* Letter column, with the line's color as a bar down its left edge */
 .profile-letter {
+  font-weight: 600;
   color: var(--series, var(--text-h));
   box-shadow: inset 4px 0 var(--series, transparent);
-
-  button {
-    padding: 2px 4px;
-    border: none;
-    font: inherit;
-    font-weight: 600;
-    color: inherit;
-    background: none;
-    cursor: pointer;
-  }
 }
 
-/* Hidden profiles: off the chart, row grayed, letter struck through */
+/* Hidden profiles: off the chart, row grayed */
 .profile-hidden {
   --series: var(--hidden);
 
@@ -664,24 +619,19 @@
 
   .profile-letter {
     color: var(--hidden);
+  }
+}
 
-    /* Diagonal slash, top right to bottom left */
-    button {
-      position: relative;
+/* Eye toggle: open while the profile is plotted, crossed out while hidden */
+.profile-visibility {
+  display: flex;
+  padding: 4px;
+  border: none;
+  color: var(--text-h);
+  background: none;
 
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 2px 2px;
-        background: linear-gradient(
-          to bottom right,
-          transparent calc(50% - 0.75px),
-          currentColor calc(50% - 0.75px) calc(50% + 0.75px),
-          transparent calc(50% + 0.75px)
-        );
-        pointer-events: none;
-      }
-    }
+  &:hover {
+    color: var(--accent);
   }
 }
 

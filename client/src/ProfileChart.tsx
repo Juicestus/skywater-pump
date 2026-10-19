@@ -157,7 +157,10 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
   }, [lines])
 
   return (
-    <div className="profile-chart" ref={boxRef}>
+    // Held at plot height: the chart is rebuilt whenever its lines change, and reading the width
+    // for the new one lays out the page while the box is empty. If it collapsed then, the table
+    // above would grow into the space and lose its scroll position.
+    <div className="profile-chart" ref={boxRef} style={{ minHeight: HEIGHT }}>
       {lines.length === 0 && <p className="chart-empty">{emptyText}</p>}
       {hover && (
         <div

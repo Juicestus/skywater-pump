@@ -19,7 +19,8 @@ import {
   type Profile,
   type TraceName,
 } from './mockProfiles'
-import { LineSwatch, ProfileChart, type ChartAxis } from './ProfileChart'
+import { formatValue, type ChartAxis } from './chartAxes'
+import { LineSwatch, ProfileChart } from './ProfileChart'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
@@ -196,6 +197,11 @@ const TRACE_OPTIONS: { value: TraceName; label: string; axis: ChartAxis; dash: n
   { value: 'fillPressure', label: 'Fill Pressure', axis: 'pressure', dash: [2, 3] },
   { value: 'fillPosition', label: 'Fill Position', axis: 'position', dash: [8, 3, 2, 3] },
 ]
+
+// A trace's reading at a time on the chart, if the profile was recording then.
+function readingAt(profile: Profile | undefined, trace: TraceName, time: number) {
+  return profile?.traces[trace][Math.round((time * 1000) / profile.sampleMs)]
+}
 
 // Line colors repeat every ten letters; each letter keeps its color for as long as it's on screen.
 // No grays here: gray is reserved for hidden profiles.
@@ -413,16 +419,20 @@ function ProfileRow({
   isListed,
   onError,
   onChange,
+  readings,
   onToggle,
   onRemove,
+  onHover,
 }: {
   slot: Slot
   error: string
   isListed: (pumpSerial: string, dispenseId: number) => boolean
+  readings: string[]
   onError: (message: string) => void
   onChange: (dispenseId: number) => void
   onToggle: () => void
   onRemove: () => void
+  onHover: (hovered: boolean) => void
 }) {
   const [draft, setDraft] = useState(String(slot.dispenseId))
   const pump = findPump(slot.pumpSerial)
@@ -447,6 +457,8 @@ function ProfileRow({
     <tr
       className={slot.hidden ? 'profile-hidden' : undefined}
       style={slot.hidden ? undefined : ({ '--series': seriesColor(slot.letter) } as CSSProperties)}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
     >
       <th scope="row" className="profile-letter">
         {slot.letter}
@@ -484,9 +496,14 @@ function ProfileRow({
           />
         </div>
       </td>
+      {readings.map((reading, i) => (
+        <td key={i} className="profile-reading">
+          {reading}
+        </td>
+      ))}
       <td>{latestProfile(slot.pumpSerial).dispenseId}</td>
       <td>{slot.pumpSerial}</td>
-      <td>{pump?.name}</td>
+      <td className="profile-name">{pump?.name}</td>
       <td>
         <button
           type="button"
@@ -516,6 +533,12 @@ function ProfilingPage() {
       return next
     })
   const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
+  const shownTraces = TRACE_OPTIONS.filter((o) => traces.includes(o.value))
+  // Time under the chart's cursor (or pinned there), in seconds; the table lists every
+  // profile's reading at it, so nobody has to hover precisely over one of many lines.
+  const [cursorTime, setCursorTime] = useState<number | null>(null)
+  // Letter of the row under the mouse; its lines stay bright on the chart while others fade.
+  const [hoveredLetter, setHoveredLetter] = useState<string | null>(null)
   // Kept as typed so the box can be cleared mid-edit; anything unusable falls back to the default.
   const [compareDraft, setCompareDraft] = useState(String(DEFAULT_COMPARE_COUNT))
   const typedCount = Math.floor(Number(compareDraft))
@@ -548,6 +571,7 @@ function ProfilingPage() {
         if (slot.hidden || !profile) return []
         return TRACE_OPTIONS.filter((o) => traces.includes(o.value)).map((o) => ({
           label: `${slot.letter} ${o.label}`,
+          group: slot.letter,
           color: seriesColor(slot.letter),
           dash: o.dash,
           axis: o.axis,
@@ -627,6 +651,8 @@ function ProfilingPage() {
   const removeSlot = (key: number) => {
     setNotice('')
     setRowError(key, '')
+    // The row goes away under the mouse without a mouseleave
+    setHoveredLetter(null)
     setSlots(slots.filter((s) => s.key !== key))
   }
 
@@ -700,6 +726,11 @@ function ProfilingPage() {
                   </th>
                   <th scope="col">Show</th>
                   <th scope="col">Dispense ID</th>
+                  {shownTraces.map((o) => (
+                    <th key={o.value} scope="col" className="profile-reading">
+                      {o.label}
+                    </th>
+                  ))}
                   <th scope="col">Latest</th>
                   <th scope="col">Serial</th>
                   <th scope="col">Name</th>
@@ -715,6 +746,18 @@ function ProfilingPage() {
                     slot={slot}
                     error={errors[slot.key] ?? ''}
                     isListed={isListed}
+                    readings={shownTraces.map((o) => {
+                      const value =
+                        cursorTime === null
+                          ? undefined
+                          : readingAt(findProfile(slot.pumpSerial, slot.dispenseId), o.value, cursorTime)
+                      return value === undefined ? '—' : formatValue(value, o.axis)
+                    })}
+                    onHover={(hovered) =>
+                      setHoveredLetter((current) =>
+                        hovered ? slot.letter : current === slot.letter ? null : current,
+                      )
+                    }
                     onError={(message) => setRowError(slot.key, message)}
                     onChange={(id) => updateSlot(slot.key, id)}
                     onToggle={() => toggleSlot(slot.key)}
@@ -741,6 +784,8 @@ function ProfilingPage() {
         <ProfileChart
           lines={chartLines}
           emptyText={traces.length === 0 ? 'Trace Not Selected' : 'Profile Not Selected'}
+          highlight={slots.some((s) => s.letter === hoveredLetter && !s.hidden) ? hoveredLetter : null}
+          onCursor={setCursorTime}
         />
       </section>
     </div>

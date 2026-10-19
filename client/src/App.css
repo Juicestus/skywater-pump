@@ -555,6 +555,20 @@
   font-weight: 500;
 }
 
+/* Line nearest the cursor, the one the chart is focusing */
+.chart-readout-row.nearest {
+  font-weight: 600;
+}
+
+.chart-readout-more,
+.chart-readout-hint {
+  color: var(--muted);
+}
+
+.chart-readout-hint {
+  font-size: 12px;
+}
+
 /* Column headings stay pinned while the rows scroll */
 .profile-table-wrap {
   --row: 34px;
@@ -596,9 +610,21 @@
     border-bottom: none;
   }
 
+  /* Each shown trace's reading at the chart's cursor; fixed width so numbers don't jump around */
+  .profile-reading {
+    min-width: 9ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Name soaks up the spare width */
-  td:nth-child(6) {
+  .profile-name {
     width: 100%;
+  }
+
+  /* The row under the mouse, whose lines the chart is highlighting */
+  tbody tr:hover > * {
+    background: var(--accent-bg);
   }
 }
 

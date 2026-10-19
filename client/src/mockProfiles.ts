@@ -57,16 +57,16 @@ function ramp(t: number, start: number, end: number) {
   return x * x * (3 - 2 * x)
 }
 
-const round = (v: number) => Math.round(v * 100) / 100
+const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places
 
 // Rough shape of one pump cycle: dispense (pressure up, piston forward), then refill under vacuum.
-// Pressures are in psi (negative = vacuum); positions are percent of full stroke.
+// Pressures are in psi (negative = vacuum); positions are fractions of full stroke (0 to 1).
 function mockTraces(seed: number): Record<TraceName, number[]> {
   const rand = seededRandom(seed)
   const peak = 12 + rand() * 6
-  const stroke = 80 + rand() * 20
+  const stroke = 0.8 + rand() * 0.2
   const vacuum = 3 + rand() * 3
-  const refill = 80 + rand() * 20
+  const refill = 0.8 + rand() * 0.2
   const noise = () => (rand() - 0.5) * 0.4
 
   const traces: Record<TraceName, number[]> = {
@@ -77,10 +77,10 @@ function mockTraces(seed: number): Record<TraceName, number[]> {
   }
   for (let ms = 0; ms <= DURATION_MS; ms += SAMPLE_MS) {
     const t = ms / 1000
-    traces.dispensePressure.push(round(peak * (ramp(t, 0.3, 0.5) - ramp(t, 2.0, 2.3)) + noise()))
-    traces.dispensePosition.push(round(stroke * ramp(t, 0.4, 2.1)))
-    traces.fillPressure.push(round(-vacuum * (ramp(t, 2.3, 2.4) - ramp(t, 2.8, 2.95)) + noise()))
-    traces.fillPosition.push(round(refill * ramp(t, 2.35, 2.85)))
+    traces.dispensePressure.push(round(peak * (ramp(t, 0.3, 0.5) - ramp(t, 2.0, 2.3)) + noise(), 2))
+    traces.dispensePosition.push(round(stroke * ramp(t, 0.4, 2.1), 3))
+    traces.fillPressure.push(round(-vacuum * (ramp(t, 2.3, 2.4) - ramp(t, 2.8, 2.95)) + noise(), 2))
+    traces.fillPosition.push(round(refill * ramp(t, 2.35, 2.85), 3))
   }
   return traces
 }

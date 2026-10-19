@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
-
-// Pressure reads off the left axis, position off the right, like the pump vendor's own tool.
-export type ChartAxis = 'pressure' | 'position'
-
-const AXES: Record<ChartAxis, { label: string; unit: string; side: 1 | 3 }> = {
-  pressure: { label: 'Pressure (psi)', unit: 'psi', side: 3 },
-  position: { label: 'Position (% of stroke)', unit: '%', side: 1 },
-}
+import { AXES, formatValue, type ChartAxis } from './chartAxes'
 
 // One plotted line: one trace of a profile, drawn in its row's color with its trace's dash.
+// Lines from the same profile share a group, so the whole profile can be highlighted at once.
 export interface ChartLine {
   label: string
+  group: string
   color: string
   dash: number[]
   axis: ChartAxis
@@ -21,15 +16,20 @@ export interface ChartLine {
 }
 
 const HEIGHT = 360
-// Past this many lines the hover readout only lists the line nearest the cursor.
+// Past this many lines the hover readout only lists the line nearest the cursor;
+// every line's value is still in the profile table.
 const MAX_READOUT_ROWS = 6
+// How faint the other profiles get while one is highlighted from the table.
+const DIMMED_ALPHA = 0.12
 
 interface Hover {
   x: number
   y: number
   flip: boolean
   time: number
-  rows: { label: string; color: string; dash: number[]; value: number; unit: string }[]
+  pinned: boolean
+  hiddenRows: number
+  rows: { label: string; color: string; dash: number[]; text: string; nearest: boolean }[]
 }
 
 // Short sample of a line's color and dash, for legends and the hover readout.
@@ -58,8 +58,22 @@ function alignLines(lines: ChartLine[]): uPlot.AlignedData {
   return [time, ...series]
 }
 
-export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyText: string }) {
+// Hovering reports the time under the cursor (null once it leaves) so the page can list every
+// line's value; clicking pins that time until the next click. `onCursor` must keep one identity
+// (a state setter, say), or the chart is rebuilt on every render.
+export function ProfileChart({
+  lines,
+  emptyText,
+  highlight,
+  onCursor,
+}: {
+  lines: ChartLine[]
+  emptyText: string
+  highlight: string | null
+  onCursor: (time: number | null) => void
+}) {
   const boxRef = useRef<HTMLDivElement>(null)
+  const chartRef = useRef<uPlot | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
 
   useEffect(() => {
@@ -91,17 +105,22 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
       const { idx, left, top } = u.cursor
       if (idx == null || left == null || top == null || left < 0) {
         setHover(null)
+        onCursor(null)
         return
       }
-      const points = lines.flatMap((l, i) => {
-        const value = u.data[i + 1][idx]
-        return value == null ? [] : [{ line: l, value }]
-      })
-      let rows = points
-      if (rows.length > MAX_READOUT_ROWS) {
-        const distance = (p: (typeof points)[number]) => Math.abs(u.valToPos(p.value, p.line.axis) - top)
-        rows = [rows.reduce((a, b) => (distance(b) < distance(a) ? b : a))]
-      }
+      onCursor(u.data[0][idx])
+      // Listed top to bottom as drawn, so the readout reads in the same order as the lines.
+      const points = lines
+        .flatMap((l, i) => {
+          const value = u.data[i + 1][idx]
+          return value == null ? [] : [{ line: l, value, y: u.valToPos(value, l.axis) }]
+        })
+        .sort((a, b) => a.y - b.y)
+      const nearest = points.reduce<(typeof points)[number] | undefined>(
+        (a, b) => (!a || Math.abs(b.y - top) < Math.abs(a.y - top) ? b : a),
+        undefined,
+      )
+      const shown = points.length > MAX_READOUT_ROWS && nearest ? [nearest] : points
       const over = u.over.getBoundingClientRect()
       const outer = box.getBoundingClientRect()
       setHover({
@@ -109,12 +128,15 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
         y: over.top - outer.top + top,
         flip: left > over.width / 2,
         time: u.data[0][idx],
-        rows: rows.map(({ line, value }) => ({
-          label: line.label,
-          color: line.color,
-          dash: line.dash,
-          value,
-          unit: AXES[line.axis].unit,
+        // uPlot keeps the lock state on the cursor but leaves it out of its types
+        pinned: (u.cursor as { _lock?: boolean })._lock === true,
+        hiddenRows: points.length - shown.length,
+        rows: shown.map((p) => ({
+          label: p.line.label,
+          color: p.line.color,
+          dash: p.line.dash,
+          text: formatValue(p.value, p.line.axis),
+          nearest: p === nearest && shown.length > 1,
         })),
       })
     }
@@ -124,7 +146,7 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
         width: box.clientWidth,
         height: HEIGHT,
         legend: { show: false },
-        cursor: { drag: { x: false, y: false }, focus: { prox: 24 } },
+        cursor: { drag: { x: false, y: false }, focus: { prox: 24 }, lock: true },
         focus: { alpha: 0.25 },
         scales: { x: { time: false } },
         axes: [{ ...axis, label: 'Time (s)' }, ...yAxes],
@@ -145,6 +167,7 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
       alignLines(lines),
       box,
     )
+    chartRef.current = chart
 
     const resize = new ResizeObserver(() => chart.setSize({ width: box.clientWidth, height: HEIGHT }))
     resize.observe(box)
@@ -152,9 +175,21 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
     return () => {
       resize.disconnect()
       chart.destroy()
+      chartRef.current = null
       setHover(null)
+      onCursor(null)
     }
-  }, [lines])
+  }, [lines, onCursor])
+
+  // Highlighting a profile from the table fades every other profile's lines.
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+    lines.forEach((l, i) => {
+      chart.series[i + 1].alpha = highlight === null || l.group === highlight ? 1 : DIMMED_ALPHA
+    })
+    chart.redraw(false)
+  }, [lines, highlight])
 
   return (
     // Held at plot height: the chart is rebuilt whenever its lines change, and reading the width
@@ -167,14 +202,25 @@ export function ProfileChart({ lines, emptyText }: { lines: ChartLine[]; emptyTe
           className={`chart-readout${hover.flip ? ' flip' : ''}`}
           style={{ left: hover.x, top: hover.y }}
         >
-          <div className="chart-readout-time">{hover.time.toFixed(2)} s</div>
+          <div className="chart-readout-time">
+            {hover.time.toFixed(2)} s{hover.pinned ? ' · pinned' : ''}
+          </div>
           {hover.rows.map((row) => (
-            <div key={row.label} className="chart-readout-row">
+            <div
+              key={row.label}
+              className={`chart-readout-row${row.nearest ? ' nearest' : ''}`}
+            >
               <LineSwatch color={row.color} dash={row.dash} />
               <span className="chart-readout-label">{row.label}</span>
-              {row.value.toFixed(2)} {row.unit}
+              {row.text}
             </div>
           ))}
+          {hover.hiddenRows > 0 && (
+            <div className="chart-readout-more">+{hover.hiddenRows} more in the table</div>
+          )}
+          <div className="chart-readout-hint">
+            {hover.pinned ? 'Click to unpin' : 'Click to pin'}
+          </div>
         </div>
       )}
     </div>

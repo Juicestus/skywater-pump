@@ -15,7 +15,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 24px 12px;
+  padding: 12px 12px;
   border-right: 1px solid var(--border);
   background: var(--bg);
   box-sizing: border-box;
@@ -158,6 +158,16 @@
   &.connected {
     color: #2e7d32;
   }
+  &.failed {
+    color: #d32f2f;
+  }
+}
+
+.status-icon {
+  width: 1em;
+  height: 1em;
+  margin-left: 6px;
+  vertical-align: -0.125em;
 }
 
 .ellipsis-pad {
@@ -330,25 +340,41 @@
   }
 }
 
-.profiles-header {
+/* Title row: "Profiling", then square icon buttons about the title's height, then the count */
+.profiling-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 24px;
 
-  h2 {
-    margin: 0 8px 0 0;
+  h1 {
+    margin: 0 4px 0 0;
   }
 }
 
-.profiles-count,
-.profiles-notice {
-  font-size: 14px;
+.profiling-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profiles-count {
+  font-size: 16px;
   color: var(--muted);
 }
 
+/* Dispense ID errors from the table, one line per row, between the title and the table */
+.profiles-errors {
+  margin: -12px 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: var(--error);
+}
+
 .profiles-notice {
+  font-size: 14px;
+  color: var(--muted);
   margin-bottom: 12px;
 }
 
@@ -368,6 +394,72 @@
     border-color: var(--border);
     cursor: not-allowed;
   }
+}
+
+/* Square outlined button holding just an icon; its name shows in a tooltip */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  background: transparent;
+
+  &:hover:not(:disabled) {
+    background: var(--accent-bg);
+  }
+
+  &:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 1024px) {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Count badge on the hourglass, knocked out of the lines beneath it */
+.hourglass-count {
+  font: 700 11px var(--sans);
+  fill: currentColor;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Label under an icon button on hover or keyboard focus; hidden while its menu is open */
+.tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--surface);
+  background: var(--text-h);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.icon-button:hover + .tooltip,
+.icon-button:focus-visible + .tooltip {
+  visibility: visible;
+}
+
+.icon-button[aria-expanded='true'] + .tooltip {
+  visibility: hidden;
 }
 
 .add-menu {
@@ -546,12 +638,51 @@
   }
 }
 
-/* Letter column, with the line's color as a bar down its left edge */
+/* Letter column, with the line's color as a bar down its left edge. The letter toggles the line. */
 .profile-letter {
-  width: 3ch;
-  font-weight: 600;
   color: var(--series, var(--text-h));
   box-shadow: inset 4px 0 var(--series, transparent);
+
+  button {
+    padding: 2px 4px;
+    border: none;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+  }
+}
+
+/* Hidden profiles: off the chart, row grayed, letter struck through */
+.profile-hidden {
+  --series: var(--hidden);
+
+  > * {
+    color: var(--muted);
+  }
+
+  .profile-letter {
+    color: var(--hidden);
+
+    /* Diagonal slash, top right to bottom left */
+    button {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 2px 2px;
+        background: linear-gradient(
+          to bottom right,
+          transparent calc(50% - 0.75px),
+          currentColor calc(50% - 0.75px) calc(50% + 0.75px),
+          transparent calc(50% + 0.75px)
+        );
+        pointer-events: none;
+      }
+    }
+  }
 }
 
 .profile-id {
@@ -582,10 +713,6 @@
   }
 }
 
-.profile-error {
-  font-size: 13px;
-  color: var(--error);
-}
 
 .visually-hidden {
   position: absolute;

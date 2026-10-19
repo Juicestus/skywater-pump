@@ -12,6 +12,7 @@ import {
 import './App.css'
 import {
   CHEMICALS,
+  PROFILES,
   PUMPS,
   findProfile,
   findPump,
@@ -129,12 +130,34 @@ function Combobox({ id, options }: { id: string; options: string[] }) {
   )
 }
 
-type ConnectionStatus = 'disconnected' | 'connecting' | 'connected'
+type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'failed'
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
   disconnected: 'Not Connected',
   connecting: 'Connecting',
   connected: 'Connected',
+  failed: 'CONNECTION FAILED!',
+}
+
+// Wifi arcs with a slash through them; sized to the surrounding text.
+function WifiOffIcon() {
+  return (
+    <svg
+      className="status-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M2 8.8a15 15 0 0 1 20 0" />
+      <path d="M5 12.6a10 10 0 0 1 14 0" />
+      <path d="M8.5 16.4a5 5 0 0 1 7 0" />
+      <path d="M12 20h.01" />
+      <path d="M3 3l18 18" />
+    </svg>
+  )
 }
 
 // Cycles . → .. → ... while mounted; the unused dots stay in place (hidden) so the text doesn't shift.
@@ -163,6 +186,7 @@ function ConnectFields() {
       <h2 id="connect-title" className={`connect-status ${status}`} aria-live="polite">
         {STATUS_LABELS[status]}
         {status === 'connecting' && <AnimatedEllipsis />}
+        {status === 'failed' && <WifiOffIcon />}
       </h2>
       {/* Real options will come from the database later */}
       {CONNECT_FIELDS.map((field) => (
@@ -171,24 +195,30 @@ function ConnectFields() {
           <Combobox id={`connect-${field}`} options={DUMMY_OPTIONS[field]} />
         </Fragment>
       ))}
-      {/* Not wired up yet */}
-      <button type="button" className="connect-button">
-        Connect!
-      </button>
-      {/* Testing aids: drive the status heading until a real connection exists */}
+      {/* Only drives the status heading for now; no real connection yet */}
       <button
         type="button"
-        className="flat-button mock-button"
-        onClick={() => setStatus(status === 'connecting' ? 'disconnected' : 'connecting')}
+        className="connect-button"
+        onClick={() =>
+          setStatus(status === 'disconnected' || status === 'failed' ? 'connecting' : 'disconnected')
+        }
       >
-        {status === 'connecting' ? 'Mock connect stop' : 'Mock connect start'}
+        {status === 'disconnected' ? 'Connect!' : status === 'failed' ? 'Retry Connection' : 'Disconnect'}
       </button>
+      {/* Testing aids: show the outcomes until a real connection exists */}
       <button
         type="button"
         className="flat-button mock-button"
         onClick={() => setStatus(status === 'connected' ? 'disconnected' : 'connected')}
       >
         {status === 'connected' ? 'Mock connect success off' : 'Mock connect success on'}
+      </button>
+      <button
+        type="button"
+        className="flat-button mock-button"
+        onClick={() => setStatus(status === 'failed' ? 'disconnected' : 'failed')}
+      >
+        {status === 'failed' ? 'Mock failure off' : 'Mock failure on'}
       </button>
     </section>
   )
@@ -251,6 +281,7 @@ const TRACE_OPTIONS: { value: TraceName; label: string; yLabel: string; unit: st
 ]
 
 // Line colors repeat every ten letters; each letter keeps its color for as long as it's on screen.
+// No grays here: gray is reserved for hidden profiles.
 const SERIES_COLORS = [
   '#2f5f9e',
   '#d1603d',
@@ -261,7 +292,7 @@ const SERIES_COLORS = [
   '#2a8c99',
   '#8c4a2f',
   '#c23b3b',
-  '#5b6b7a',
+  '#76862a',
 ]
 const seriesColor = (letter: string) =>
   SERIES_COLORS[SLOT_LETTERS.indexOf(letter) % SERIES_COLORS.length]
@@ -272,11 +303,12 @@ interface Slot {
   letter: string
   pumpSerial: string
   dispenseId: number
+  hidden: boolean
 }
 
 function PlusIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   )
@@ -284,7 +316,7 @@ function PlusIcon() {
 
 function PlusFilterIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none">
+    <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true" fill="none">
       <path d="M5 1.5v7M1.5 5h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       <path
         d="M8 9h7l-2.75 3v2.5l-1.5-1V12z"
@@ -292,6 +324,25 @@ function PlusFilterIcon() {
         strokeWidth="1.25"
         strokeLinejoin="round"
       />
+    </svg>
+  )
+}
+
+// Hourglass with a count badge over its lower right, for "compare last N".
+function HourglassIcon({ count }: { count: number }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+      <path
+        d="M3 2.5h13M3 21.5h13M4.5 2.5V6L9 12l-4.5 6v3.5M14.5 2.5V6L10 12l4.5 6v3.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M6.5 20.5h6l-3-3.5z" fill="currentColor" />
+      <text x="24" y="23.5" textAnchor="end" className="hourglass-count">
+        {count}
+      </text>
     </svg>
   )
 }
@@ -311,6 +362,26 @@ function TrashIcon() {
 }
 
 // Small flat button that opens a list of choices underneath it.
+// Shown under the preceding button while it's hovered or keyboard-focused (see .tooltip).
+function Tooltip({ text }: { text: string }) {
+  return (
+    <span className="tooltip" aria-hidden="true">
+      {text}
+    </span>
+  )
+}
+
+function IconButton({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="tooltip-anchor">
+      <button type="button" className="icon-button" aria-label={label}>
+        {children}
+      </button>
+      <Tooltip text={label} />
+    </span>
+  )
+}
+
 function AddMenu({
   label,
   icon,
@@ -338,7 +409,8 @@ function AddMenu({
     >
       <button
         type="button"
-        className="flat-button"
+        className="icon-button"
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -349,8 +421,8 @@ function AddMenu({
         }}
       >
         {icon}
-        {label}
       </button>
+      <Tooltip text={label} />
       {open && (
         <ul className="add-menu-list" role="menu">
           {items.map((item) => (
@@ -375,36 +447,57 @@ function AddMenu({
   )
 }
 
+const profileErrorId = (key: number) => `profile-${key}-error`
+
 function ProfileRow({
   slot,
+  error,
+  isListed,
+  onError,
   onChange,
+  onToggle,
   onRemove,
 }: {
   slot: Slot
+  error: string
+  isListed: (dispenseId: number) => boolean
+  onError: (message: string) => void
   onChange: (dispenseId: number) => void
+  onToggle: () => void
   onRemove: () => void
 }) {
   const [draft, setDraft] = useState(String(slot.dispenseId))
-  const [error, setError] = useState('')
   const pump = findPump(slot.pumpSerial)
-  const errorId = `profile-${slot.key}-error`
 
-  // Only dispenses recorded by this row's pump are accepted.
+  // Only dispenses recorded by this row's pump, and not already in another row, are accepted.
   const commit = () => {
     const text = draft.trim()
     const match = findProfile(Number(text))
-    if (text && match?.pumpSerial === slot.pumpSerial) {
-      setError('')
+    if (match && match.dispenseId !== slot.dispenseId && isListed(match.dispenseId)) {
+      onError(`Dispense ${match.dispenseId} is already in the list`)
+      setDraft(String(slot.dispenseId))
+    } else if (text && match?.pumpSerial === slot.pumpSerial) {
+      onError('')
       if (match.dispenseId !== slot.dispenseId) onChange(match.dispenseId)
     } else {
-      setError(text ? `No dispense ${text} for this pump` : 'Enter a dispense ID')
+      onError(text ? `No dispense ${text} for this pump` : 'Enter a dispense ID')
     }
   }
 
   return (
-    <tr style={{ '--series': seriesColor(slot.letter) } as CSSProperties}>
+    <tr
+      className={slot.hidden ? 'profile-hidden' : undefined}
+      style={slot.hidden ? undefined : ({ '--series': seriesColor(slot.letter) } as CSSProperties)}
+    >
       <th scope="row" className="profile-letter">
-        {slot.letter}
+        <button
+          type="button"
+          aria-pressed={!slot.hidden}
+          aria-label={`Show profile ${slot.letter}`}
+          onClick={onToggle}
+        >
+          {slot.letter}
+        </button>
       </th>
       <td>
         <div className="profile-id">
@@ -414,22 +507,17 @@ function ProfileRow({
             aria-label={`Dispense ID for profile ${slot.letter}`}
             value={draft}
             aria-invalid={error !== ''}
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={error ? profileErrorId(slot.key) : undefined}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit()
               if (e.key === 'Escape') {
                 setDraft(String(slot.dispenseId))
-                setError('')
+                onError('')
               }
             }}
           />
-          {error && (
-            <span className="profile-error" id={errorId}>
-              {error}
-            </span>
-          )}
         </div>
       </td>
       <td>{latestProfile(slot.pumpSerial).dispenseId}</td>
@@ -452,14 +540,36 @@ function ProfileRow({
 function ProfilingPage() {
   const [slots, setSlots] = useState<Slot[]>([])
   const [notice, setNotice] = useState('')
+  // Dispense ID errors by row key, listed under the title rather than in the rows
+  const [errors, setErrors] = useState<Record<number, string>>({})
+  const setRowError = (key: number, message: string) =>
+    setErrors((prev) => {
+      const next = { ...prev }
+      if (message) next[key] = message
+      else delete next[key]
+      return next
+    })
   const [trace, setTrace] = useState<TraceName>('dispensePressure')
   const nextKey = useRef(0)
   const full = slots.length >= MAX_PROFILES
   const traceOption = TRACE_OPTIONS.find((o) => o.value === trace)!
+  const isListed = (dispenseId: number) => slots.some((s) => s.dispenseId === dispenseId)
+
+  // The newest of a pump's dispenses not already in the list, if any are left.
+  const nextFreeProfile = (serial: string) =>
+    PROFILES.filter((p) => p.pumpSerial === serial && !isListed(p.dispenseId)).reduce<
+      Profile | undefined
+    >((a, b) => (!a || b.dispenseId > a.dispenseId ? b : a), undefined)
+
+  const pumpItems = PUMPS.filter((p) => nextFreeProfile(p.serial)).map((p) => ({
+    value: p.serial,
+    label: `${p.serial} · ${p.name}`,
+  }))
 
   const chartLines = useMemo(
     () =>
       slots.flatMap((slot) => {
+        if (slot.hidden) return []
         const profile = findProfile(slot.dispenseId)
         return profile
           ? [
@@ -483,6 +593,7 @@ function ProfilingPage() {
       letter: free[i],
       pumpSerial: p.pumpSerial,
       dispenseId: p.dispenseId,
+      hidden: false,
     }))
     setSlots(
       [...slots, ...added].sort(
@@ -494,14 +605,15 @@ function ProfilingPage() {
 
   const addPump = (serial: string) => {
     setNotice('')
-    addProfiles([latestProfile(serial)])
+    const profile = nextFreeProfile(serial)
+    if (profile) addProfiles([profile])
   }
 
   // Latest dispense of every pump on this chemical, skipping ones already on screen.
   const addChemical = (chemical: string) => {
     const wanted = PUMPS.filter((p) => p.chemical === chemical)
       .map((p) => latestProfile(p.serial))
-      .filter((p) => !slots.some((s) => s.dispenseId === p.dispenseId))
+      .filter((p) => !isListed(p.dispenseId))
     if (wanted.length === 0) {
       setNotice(`All latest ${chemical} profiles are already shown.`)
       return
@@ -517,22 +629,25 @@ function ProfilingPage() {
   const updateSlot = (key: number, dispenseId: number) =>
     setSlots(slots.map((s) => (s.key === key ? { ...s, dispenseId } : s)))
 
+  const toggleSlot = (key: number) =>
+    setSlots(slots.map((s) => (s.key === key ? { ...s, hidden: !s.hidden } : s)))
+
   const removeSlot = (key: number) => {
     setNotice('')
+    setRowError(key, '')
     setSlots(slots.filter((s) => s.key !== key))
   }
 
   return (
     <div className="profiling-page">
-      <h1>Profiling</h1>
-      <section className="profiles">
-        <div className="profiles-header">
-          <h2>Profiles</h2>
+      <div className="profiling-title">
+        <h1>Profiling</h1>
+        <div className="profiling-actions">
           <AddMenu
             label="Add new profile"
             icon={<PlusIcon />}
-            items={PUMPS.map((p) => ({ value: p.serial, label: `${p.serial} · ${p.name}` }))}
-            disabled={full}
+            items={pumpItems}
+            disabled={full || pumpItems.length === 0}
             onPick={addPump}
           />
           <AddMenu
@@ -542,16 +657,30 @@ function ProfilingPage() {
             disabled={full}
             onPick={addChemical}
           />
-          <button type="button" className="flat-button">
-            Compare last 5 profiles
-          </button>
-          <button type="button" className="flat-button">
-            Compare last 10 profiles
-          </button>
-          <span className="profiles-count">
-            {slots.length}/{MAX_PROFILES}
-          </span>
+          <IconButton label="Compare last 5 profiles">
+            <HourglassIcon count={5} />
+          </IconButton>
+          <IconButton label="Compare last 10 profiles">
+            <HourglassIcon count={10} />
+          </IconButton>
         </div>
+        <span className="profiles-count">
+          {slots.length}/{MAX_PROFILES}
+        </span>
+      </div>
+      {slots.some((s) => errors[s.key]) && (
+        <ul className="profiles-errors" role="alert">
+          {slots.map(
+            (s) =>
+              errors[s.key] && (
+                <li key={s.key} id={profileErrorId(s.key)}>
+                  {s.letter}: {errors[s.key]}
+                </li>
+              ),
+          )}
+        </ul>
+      )}
+      <section className="profiles">
         {notice && <p className="profiles-notice">{notice}</p>}
         {slots.length === 0 ? (
           <p className="profiles-notice">No profiles yet. Add one above.</p>
@@ -560,9 +689,7 @@ function ProfilingPage() {
             <table className="profile-table">
               <thead>
                 <tr>
-                  <th scope="col">
-                    <span className="visually-hidden">Profile</span>
-                  </th>
+                  <th scope="col">Show/Hide</th>
                   <th scope="col">Dispense ID</th>
                   <th scope="col">Latest</th>
                   <th scope="col">Serial</th>
@@ -577,7 +704,11 @@ function ProfilingPage() {
                   <ProfileRow
                     key={slot.key}
                     slot={slot}
+                    error={errors[slot.key] ?? ''}
+                    isListed={isListed}
+                    onError={(message) => setRowError(slot.key, message)}
                     onChange={(id) => updateSlot(slot.key, id)}
+                    onToggle={() => toggleSlot(slot.key)}
                     onRemove={() => removeSlot(slot.key)}
                   />
                 ))}

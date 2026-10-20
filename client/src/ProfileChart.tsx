@@ -12,7 +12,7 @@ export interface ChartLine {
   dash: number[]
   axis: ChartAxis
   sampleMs: number
-  values: number[]
+  values: (number | null)[]
 }
 
 const HEIGHT = 360

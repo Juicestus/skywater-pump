@@ -708,3 +708,10 @@
     flex: 1 1 auto;
   }
 }
+
+/* Loading message, and the warning shown while mock data stands in for the server */
+.data-notice {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}

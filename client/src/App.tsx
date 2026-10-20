@@ -10,23 +10,22 @@ import {
 } from 'react'
 import './App.css'
 import {
-  CHEMICALS,
-  PROFILES,
-  PUMPS,
-  findProfile,
-  findPump,
-  latestProfile,
+  ProfileDataContext,
+  loadProfileData,
+  useProfileData,
+  type ProfileData,
   type Profile,
+  type Pump,
   type TraceName,
-} from './mockProfiles'
+} from './profiles'
 import { formatValue, type ChartAxis } from './chartAxes'
 import { LineSwatch, ProfileChart } from './ProfileChart'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
 
-// Every known pump, as menu and dropdown choices; searchable by serial or name.
-const PUMP_ITEMS = PUMPS.map((p) => ({ value: p.serial, label: `${p.serial} · ${p.name}` }))
+// A pump as a menu or dropdown choice; searchable by serial or name.
+const pumpItem = (p: Pump) => ({ value: p.serial, label: `${p.serial} · ${p.name}` })
 const QUICK_ACTIONS = [
   'Open to Vent',
   'Open to Dispense',
@@ -136,10 +135,11 @@ function Combobox({
 // Lives in the sidebar so the chosen pump stays visible (and keeps its value) on every page.
 // The bridge program talks to the pumps; this only picks among pumps already in the database.
 function PumpPicker() {
+  const { pumps } = useProfileData()
   return (
     <section className="pump-side">
       <label htmlFor="sidebar-pump">Pump</label>
-      <Combobox id="sidebar-pump" options={PUMP_ITEMS.map((p) => p.label)} placeholder="Search pumps…" />
+      <Combobox id="sidebar-pump" options={pumps.map((p) => pumpItem(p).label)} placeholder="Search pumps…" />
     </section>
   )
 }
@@ -200,7 +200,7 @@ const TRACE_OPTIONS: { value: TraceName; label: string; axis: ChartAxis; dash: n
 
 // A trace's reading at a time on the chart, if the profile was recording then.
 function readingAt(profile: Profile | undefined, trace: TraceName, time: number) {
-  return profile?.traces[trace][Math.round((time * 1000) / profile.sampleMs)]
+  return profile?.traces[trace][Math.round((time * 1000) / profile.sampleMs)] ?? undefined
 }
 
 // Line colors repeat every ten letters; each letter keeps its color for as long as it's on screen.
@@ -435,6 +435,7 @@ function ProfileRow({
   onHover: (hovered: boolean) => void
 }) {
   const [draft, setDraft] = useState(String(slot.dispenseId))
+  const { findPump, findProfile, latestProfile } = useProfileData()
   const pump = findPump(slot.pumpSerial)
 
   // Only dispenses recorded by this row's pump, and not already in another row, are accepted.
@@ -501,7 +502,7 @@ function ProfileRow({
           {reading}
         </td>
       ))}
-      <td>{latestProfile(slot.pumpSerial).dispenseId}</td>
+      <td>{latestProfile(slot.pumpSerial)?.dispenseId}</td>
       <td>{slot.pumpSerial}</td>
       <td className="profile-name">{pump?.name}</td>
       <td>
@@ -521,6 +522,8 @@ function ProfileRow({
 const DEFAULT_COMPARE_COUNT = 5
 
 function ProfilingPage() {
+  const { pumps, profiles, chemicals, findProfile, latestProfile } = useProfileData()
+  const allPumpItems = pumps.map(pumpItem)
   const [slots, setSlots] = useState<Slot[]>([])
   const [notice, setNotice] = useState('')
   // Dispense ID errors by row key, listed under the title rather than in the rows
@@ -551,11 +554,11 @@ function ProfilingPage() {
 
   // The newest of a pump's dispenses not already in the list, if any are left.
   const nextFreeProfile = (serial: string) =>
-    PROFILES.filter((p) => p.pumpSerial === serial && !isListed(serial, p.dispenseId)).reduce<
+    profiles.filter((p) => p.pumpSerial === serial && !isListed(serial, p.dispenseId)).reduce<
       Profile | undefined
     >((a, b) => (!a || b.dispenseId > a.dispenseId ? b : a), undefined)
 
-  const pumpItems = PUMP_ITEMS.filter((p) => nextFreeProfile(p.value))
+  const pumpItems = allPumpItems.filter((p) => nextFreeProfile(p.value))
 
   const toggleTrace = (name: TraceName) =>
     setTraces(
@@ -569,17 +572,20 @@ function ProfilingPage() {
       slots.flatMap((slot) => {
         const profile = findProfile(slot.pumpSerial, slot.dispenseId)
         if (slot.hidden || !profile) return []
-        return TRACE_OPTIONS.filter((o) => traces.includes(o.value)).map((o) => ({
-          label: `${slot.letter} ${o.label}`,
-          group: slot.letter,
-          color: seriesColor(slot.letter),
-          dash: o.dash,
-          axis: o.axis,
-          sampleMs: profile.sampleMs,
-          values: profile.traces[o.value],
-        }))
+        // A dispense may lack a channel; it just has no line for that trace.
+        return TRACE_OPTIONS.filter((o) => traces.includes(o.value) && profile.traces[o.value].length).map(
+          (o) => ({
+            label: `${slot.letter} ${o.label}`,
+            group: slot.letter,
+            color: seriesColor(slot.letter),
+            dash: o.dash,
+            axis: o.axis,
+            sampleMs: profile.sampleMs,
+            values: profile.traces[o.value],
+          }),
+        )
       }),
-    [slots, traces],
+    [slots, traces, findProfile],
   )
 
   // New rows take the lowest free letters; anything past the cap is dropped.
@@ -608,9 +614,10 @@ function ProfilingPage() {
 
   // Latest dispense of every pump on this chemical, skipping ones already on screen.
   const addChemical = (chemical: string) => {
-    const wanted = PUMPS.filter((p) => p.chemical === chemical)
+    const wanted = pumps
+      .filter((p) => p.chemical === chemical)
       .map((p) => latestProfile(p.serial))
-      .filter((p) => !isListed(p.pumpSerial, p.dispenseId))
+      .filter((p): p is Profile => p !== undefined && !isListed(p.pumpSerial, p.dispenseId))
     if (wanted.length === 0) {
       setNotice(`All latest ${chemical} profiles are already shown.`)
       return
@@ -625,7 +632,7 @@ function ProfilingPage() {
 
   // A pump's newest dispenses, newest first, skipping ones already on screen.
   const addLatest = (serial: string) => {
-    const latest = PROFILES.filter((p) => p.pumpSerial === serial)
+    const latest = profiles.filter((p) => p.pumpSerial === serial)
       .sort((a, b) => b.dispenseId - a.dispenseId)
       .slice(0, compareCount)
     const wanted = latest.filter((p) => !isListed(serial, p.dispenseId))
@@ -671,14 +678,14 @@ function ProfilingPage() {
           <AddMenu
             label="Add all latest profiles with chemical type…"
             icon={<PlusFilterIcon />}
-            items={CHEMICALS.map((c) => ({ value: c, label: c }))}
+            items={chemicals.map((c) => ({ value: c, label: c }))}
             disabled={full}
             onPick={addChemical}
           />
           <AddMenu
             label={`Compare last ${compareCount} profiles of a pump…`}
             icon={<HourglassIcon count={compareCount} />}
-            items={PUMP_ITEMS}
+            items={allPumpItems}
             disabled={full}
             onPick={addLatest}
           >
@@ -811,56 +818,76 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [page, setPage] = useState<Page>('Status')
   const PageContent = PAGES[page]
+  const [data, setData] = useState<ProfileData | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadProfileData(controller.signal).then(setData, () => {
+      // Only a cancelled load rejects; the next mount loads again.
+    })
+    return () => controller.abort()
+  }, [])
+
+  if (!data) {
+    return <p className="data-notice">Loading pumps…</p>
+  }
 
   return (
-    <div className="dashboard">
-      <header className="topbar">
-        <button
-          type="button"
-          className="menu-button"
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(true)}
-        >
-          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-            <path
-              d="M3 5h14M3 10h14M3 15h14"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
-        <span className="topbar-title">Pump Management Portal for Skywater</span>
-      </header>
-
-      {menuOpen && (
-        <div className="backdrop" onClick={() => setMenuOpen(false)} />
-      )}
-
-      <nav className={`sidebar${menuOpen ? ' open' : ''}`}>
-        <div className="sidebar-title">Pump Management Portal for Skywater</div>
-        {NAV_ITEMS.map((item) => (
+    <ProfileDataContext.Provider value={data}>
+      <div className="dashboard">
+        <header className="topbar">
           <button
-            key={item}
             type="button"
-            className={`sidebar-link${item === page ? ' active' : ''}`}
-            aria-current={item === page ? 'page' : undefined}
-            onClick={() => {
-              setPage(item)
-              setMenuOpen(false)
-            }}
+            className="menu-button"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
           >
-            {item}
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M3 5h14M3 10h14M3 15h14"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
-        ))}
-        <PumpPicker />
-      </nav>
+          <span className="topbar-title">Pump Management Portal for Skywater</span>
+        </header>
 
-      <main className="dashboard-main">
-        <PageContent />
-      </main>
-    </div>
+        {menuOpen && (
+          <div className="backdrop" onClick={() => setMenuOpen(false)} />
+        )}
+
+        <nav className={`sidebar${menuOpen ? ' open' : ''}`}>
+          <div className="sidebar-title">Pump Management Portal for Skywater</div>
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`sidebar-link${item === page ? ' active' : ''}`}
+              aria-current={item === page ? 'page' : undefined}
+              onClick={() => {
+                setPage(item)
+                setMenuOpen(false)
+              }}
+            >
+              {item}
+            </button>
+          ))}
+          <PumpPicker />
+        </nav>
+
+        <main className="dashboard-main">
+          {data.source === 'mock' && (
+            <p className="data-notice" role="status">
+              Showing mock data: the server could not be loaded ({data.fallbackReason}).
+            </p>
+          )}
+          <PageContent />
+        </main>
+      </div>
+    </ProfileDataContext.Provider>
   )
 }
 

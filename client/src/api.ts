@@ -1,8 +1,11 @@
 // Thin wrappers around the server's read API. Shapes match the JSON it returns;
 // converting them for the UI happens elsewhere.
+import type { ReferenceInput, ReferenceProfile, ReferenceSamplePage, ReferenceVersion } from '../../shared/src/references'
+export type { ReferenceInput, ReferenceProfile, ReferenceVersion } from '../../shared/src/references'
 
 // Same-origin by default; set VITE_API_URL to call a server elsewhere.
-const API_URL = import.meta.env.VITE_API_URL ?? '/api'
+const API_URL = import.meta.env?.VITE_API_URL ?? '/api'
+export const DEMO_MODE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1'
 
 // Exact decimals arrive as strings so nothing is rounded on the way.
 export type Decimal = string
@@ -28,14 +31,18 @@ export interface Pump {
   resistName: string | null
   fluidName: string | null
   createdAt: Timestamp
+  latestDispense?: DispenseIdentity | null
 }
 
-// One row of a pump's dispense history. `id` is global; `cycleNumber` is the pump's own counter.
-export interface DispenseSummary {
+export interface DispenseIdentity {
   id: number
   pumpId: number
   cycleNumber: number
   triggeredAt: Timestamp
+}
+
+// One row of a pump's dispense history. `id` is global; `cycleNumber` is the pump's own counter.
+export interface DispenseSummary extends DispenseIdentity {
   recipeNumber: number | null
   referenceCycleNumber: number | null
   pressureMatchPct: Decimal | null
@@ -90,23 +97,71 @@ export class ApiError extends Error {
 
 type Query = Record<string, string | number | undefined>
 
+// Bound simultaneous requests when several profiles are added together. Cancelling a queued
+// request removes it before it can download anything.
+let activeRequests = 0
+const waiting: (() => void)[] = []
+async function withRequestSlot<T>(signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      const index = waiting.indexOf(start)
+      if (index !== -1) waiting.splice(index, 1)
+      reject(signal?.reason ?? new DOMException('Cancelled', 'AbortError'))
+    }
+    const start = () => {
+      signal?.removeEventListener('abort', abort)
+      activeRequests += 1
+      resolve()
+    }
+    if (signal?.aborted) return abort()
+    signal?.addEventListener('abort', abort, { once: true })
+    if (activeRequests < 6) start()
+    else waiting.push(start)
+  })
+  try {
+    signal?.throwIfAborted()
+    return await run()
+  } finally {
+    activeRequests -= 1
+    waiting.shift()?.()
+  }
+}
+
 async function get<T>(path: string, query: Query = {}, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
+  if (DEMO_MODE) {
+    const { mockGet } = await import('./mockApi')
+    signal?.throwIfAborted()
+    return mockGet(path, query) as T
+  }
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined) params.set(key, String(value))
   }
   const search = params.size ? `?${params}` : ''
-  const res = await fetch(`${API_URL}${path}${search}`, { signal })
-  if (!res.ok) {
-    // The server explains failures as { message }.
-    const body = await res.json().catch(() => undefined)
-    throw new ApiError(res.status, body?.message ?? `${res.status} ${res.statusText}`)
-  }
-  return res.json()
+  return withRequestSlot(signal, async () => {
+    const res = await fetch(`${API_URL}${path}${search}`, { signal })
+    if (!res.ok) {
+      // The server explains failures as { message }.
+      const body = await res.json().catch(() => undefined)
+      throw new ApiError(res.status, body?.message ?? `${res.status} ${res.statusText}`)
+    }
+    return res.json()
+  })
 }
 
-export const getPumps = (query: { limit?: number; cursor?: string } = {}, signal?: AbortSignal) =>
-  get<Page<Pump>>('/pumps', query, signal)
+export interface PumpQuery {
+  limit?: number
+  cursor?: string
+  q?: string
+  chemical?: string
+  hasDispenses?: boolean
+}
+export const getPumps = (query: PumpQuery = {}, signal?: AbortSignal) =>
+  get<Page<Pump>>('/pumps', { ...query, hasDispenses: query.hasDispenses === undefined ? undefined : String(query.hasDispenses) }, signal)
+
+export const getChemicals = (query: { limit?: number; cursor?: string; q?: string } = {}, signal?: AbortSignal) =>
+  get<Page<string>>('/chemicals', query, signal)
 
 export const getPump = (pumpId: number, signal?: AbortSignal) =>
   get<Pump>(`/pumps/${pumpId}`, {}, signal)
@@ -114,7 +169,7 @@ export const getPump = (pumpId: number, signal?: AbortSignal) =>
 // Newest first. `from` is inclusive and `to` exclusive.
 export const getDispenses = (
   pumpId: number,
-  query: { limit?: number; cursor?: string; from?: Timestamp; to?: Timestamp } = {},
+  query: { limit?: number; cursor?: string; from?: Timestamp; to?: Timestamp; cycleNumber?: number } = {},
   signal?: AbortSignal,
 ) => get<Page<DispenseSummary>>(`/pumps/${pumpId}/dispenses`, query, signal)
 
@@ -131,43 +186,60 @@ export const getSamples = (
   signal?: AbortSignal,
 ) => get<SamplePage>(`/dispenses/${dispenseId}/traces/${traceId}/samples`, query, signal)
 
-// Largest pages the server allows.
-const MAX_LIST_LIMIT = 200
 const MAX_SAMPLE_LIMIT = 4096
 
-// Follows cursors until the list ends.
-async function collect<T>(
-  fetchPage: (cursor: string | undefined) => Promise<Page<T>>,
-): Promise<T[]> {
-  const items: T[] = []
-  let cursor: string | undefined
-  do {
-    const page = await fetchPage(cursor)
-    items.push(...page.items)
-    cursor = page.nextCursor ?? undefined
-  } while (cursor)
-  return items
-}
-
-export const getAllPumps = (signal?: AbortSignal) =>
-  collect((cursor) => getPumps({ limit: MAX_LIST_LIMIT, cursor }, signal))
-
-export const getAllDispenses = (
-  pumpId: number,
-  range: { from?: Timestamp; to?: Timestamp } = {},
-  signal?: AbortSignal,
-) => collect((cursor) => getDispenses(pumpId, { ...range, limit: MAX_LIST_LIMIT, cursor }, signal))
-
-// Every sample of one trace, in order.
-export async function getAllSamples(dispenseId: number, traceId: number, signal?: AbortSignal) {
+// Both source dispenses and saved reference versions must return every original point.
+async function collectSamples<T extends { trace: { sampleCount: number }; startIndex: number; offsetsMs: Decimal[];
+  values: (Decimal | null)[]; nextStartIndex: number | null }>(load: (start: number) => Promise<T>, matches: (page: T) => boolean) {
   const offsetsMs: Decimal[] = []
   const values: (Decimal | null)[] = []
   let startIndex: number | null = 0
+  let sampleCount: number | undefined
   while (startIndex !== null) {
-    const page = await getSamples(dispenseId, traceId, { startIndex, limit: MAX_SAMPLE_LIMIT }, signal)
+    const page = await load(startIndex)
+    sampleCount ??= page.trace.sampleCount
+    const end = startIndex + page.values.length
+    if (page.startIndex !== startIndex || !matches(page)
+      || page.trace.sampleCount !== sampleCount || page.values.length !== page.offsetsMs.length
+      || end > sampleCount || (page.nextStartIndex === null ? end !== sampleCount : page.nextStartIndex !== end || end <= startIndex)) {
+      throw new Error('Incomplete or inconsistent trace samples; retry this trace')
+    }
     offsetsMs.push(...page.offsetsMs)
     values.push(...page.values)
     startIndex = page.nextStartIndex
   }
   return { offsetsMs, values }
 }
+
+export const getAllSamples = (dispenseId: number, traceId: number, signal?: AbortSignal) => collectSamples(
+  (startIndex) => getSamples(dispenseId, traceId, { startIndex, limit: MAX_SAMPLE_LIMIT }, signal),
+  (page) => page.trace.id === traceId && page.trace.dispenseId === dispenseId,
+)
+
+export const getReferences = (query: { limit?: number; cursor?: string; q?: string; chemical?: string } = {}, signal?: AbortSignal) =>
+  get<Page<ReferenceProfile>>('/reference-profiles', query, signal)
+
+export const getReferenceVersions = (referenceId: number, query: { limit?: number; cursor?: string } = {}, signal?: AbortSignal) =>
+  get<Page<ReferenceVersion>>(`/reference-profiles/${referenceId}/versions`, query, signal)
+
+export const getAllReferenceSamples = (referenceId: number, versionId: number, channelKey: string, signal?: AbortSignal) => collectSamples(
+  (startIndex) => get<ReferenceSamplePage>(`/reference-profiles/${referenceId}/versions/${versionId}/traces/${encodeURIComponent(channelKey)}/samples`,
+    { startIndex, limit: MAX_SAMPLE_LIMIT }, signal),
+  (page) => page.versionId === versionId && page.trace.channelKey === channelKey,
+)
+
+async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  if (DEMO_MODE) throw new ApiError(400, 'Saving references is available in database mode')
+  return withRequestSlot(signal, async () => {
+    const response = await fetch(`${API_URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
+    const result = await response.json().catch(() => undefined)
+    if (!response.ok) throw new ApiError(response.status, result?.message ?? `${response.status} ${response.statusText}`)
+    return result as T
+  })
+}
+
+export const createReference = (body: ReferenceInput & { name: string; chemical: string; description?: string }, signal?: AbortSignal) =>
+  post<ReferenceProfile>('/reference-profiles', body, signal)
+
+export const addReferenceVersion = (referenceId: number, body: ReferenceInput, signal?: AbortSignal) =>
+  post<ReferenceVersion>(`/reference-profiles/${referenceId}/versions`, body, signal)

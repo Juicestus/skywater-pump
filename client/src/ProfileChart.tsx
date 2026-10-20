@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
-import { AXES, formatValue, type ChartAxis } from './chartAxes'
+import { axesFor, formatValue, scaleKey, type ChartAxis } from './chartAxes'
+import { alignLines } from './chartData'
 
 // One plotted line: one trace of a profile, drawn in its row's color with its trace's dash.
 // Lines from the same profile share a group, so the whole profile can be highlighted at once.
@@ -10,8 +11,10 @@ export interface ChartLine {
   group: string
   color: string
   dash: number[]
+  width?: number
   axis: ChartAxis
-  sampleMs: number
+  unit: string | null
+  times: number[]
   values: (number | null)[]
 }
 
@@ -39,23 +42,6 @@ export function LineSwatch({ color, dash }: { color: string; dash: number[] }) {
       <path d="M0 3h24" stroke={color} strokeWidth="2" strokeDasharray={dash.join(' ')} />
     </svg>
   )
-}
-
-// Lines may be sampled at different rates, so they share a time axis at the finest rate
-// and leave gaps where a coarser line has no sample.
-function alignLines(lines: ChartLine[]): uPlot.AlignedData {
-  const stepMs = Math.min(...lines.map((l) => l.sampleMs))
-  const spanMs = Math.max(...lines.map((l) => (l.values.length - 1) * l.sampleMs))
-  const count = Math.round(spanMs / stepMs) + 1
-  const time = Array.from({ length: count }, (_, i) => (i * stepMs) / 1000)
-  const series = lines.map((l) => {
-    const aligned: (number | null)[] = new Array(count).fill(null)
-    l.values.forEach((v, i) => {
-      aligned[Math.round((i * l.sampleMs) / stepMs)] = v
-    })
-    return aligned
-  })
-  return [time, ...series]
 }
 
 // uPlot keeps the cursor's pin (its "lock") on the cursor object but leaves it out of its types.
@@ -96,13 +82,12 @@ export function ProfileChart({
       grid: { stroke: token('--grid'), width: 1 },
       ticks: { stroke: token('--grid'), width: 1 },
     }
-    // Only axes with a line on them; the right one draws no grid so the two don't clash.
-    const used = (Object.keys(AXES) as ChartAxis[]).filter((a) => lines.some((l) => l.axis === a))
-    const yAxes = used.map((a, i) => ({
+    // Keep each quantity/unit pair on its own scale; the metadata supplies the label.
+    const yAxes = axesFor(lines).map((used, i) => ({
       ...axis,
-      scale: a,
-      side: AXES[a].side,
-      label: AXES[a].label,
+      scale: used.key,
+      side: used.side,
+      label: used.label,
       size: 56,
       grid: i === 0 ? axis.grid : { show: false },
     }))
@@ -122,7 +107,7 @@ export function ProfileChart({
       const points = lines
         .flatMap((l, i) => {
           const value = u.data[i + 1][idx]
-          return value == null ? [] : [{ line: l, value, y: u.valToPos(value, l.axis) }]
+          return value == null ? [] : [{ line: l, value, y: u.valToPos(value, scaleKey(l)) }]
         })
         .sort((a, b) => a.y - b.y)
       const nearest = points.reduce<(typeof points)[number] | undefined>(
@@ -143,7 +128,7 @@ export function ProfileChart({
           label: p.line.label,
           color: p.line.color,
           dash: p.line.dash,
-          text: formatValue(p.value, p.line.axis),
+          text: formatValue(p.value, p.line.axis, p.line.unit),
           nearest: p === nearest && shown.length > 1,
         })),
       })
@@ -171,10 +156,10 @@ export function ProfileChart({
           {},
           ...lines.map((l) => ({
             label: l.label,
-            scale: l.axis,
+            scale: scaleKey(l),
             stroke: l.color,
             dash: l.dash,
-            width: 1.5,
+            width: l.width ?? 1.5,
             spanGaps: true,
             points: { show: false },
           })),
@@ -203,7 +188,7 @@ export function ProfileChart({
     const chart = chartRef.current
     if (!chart) return
     lines.forEach((l, i) => {
-      chart.series[i + 1].alpha = highlight === null || l.group === highlight ? 1 : DIMMED_ALPHA
+      chart.series[i + 1].alpha = highlight === null || l.group === highlight || l.group === 'Base' ? 1 : DIMMED_ALPHA
     })
     chart.redraw(false)
   }, [lines, highlight])

@@ -7,8 +7,9 @@ use `--url http://host:port/api` before the command to select another API.
 
 Each command adds the record you describe. It does not load a fixed dataset.
 The backend writes PostgreSQL records and trace objects using its configured
-`TRACE_OBJECT_DIR`. The current React demo still uses mock data; these records
-are available through the API for UI integration.
+`TRACE_OBJECT_DIR`. The Profiling page reads these records on demand. Reopen a
+pump picker or refresh its dispense history to discover newly added records.
+The explicit `?demo=1` mode uses separate built-in samples.
 
 ## Pumps and phase-shifted dispenses
 

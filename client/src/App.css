@@ -144,75 +144,6 @@
   }
 }
 
-/* Combobox: text box with a list attached directly underneath */
-
-.combobox {
-  position: relative;
-  min-width: 0;
-}
-
-.combobox input {
-  width: 100%;
-  padding-right: 32px;
-  cursor: pointer;
-}
-
-/* Square off the bottom corners while open so the list looks attached */
-.combobox.open input {
-  border-color: var(--accent);
-  border-radius: 6px 6px 0 0;
-}
-
-/* Inverted triangle; flips upward while open */
-.combobox-arrow {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  margin-top: -3px;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid var(--muted);
-  pointer-events: none;
-  transition: transform 0.15s;
-}
-
-.combobox.open .combobox-arrow {
-  transform: rotate(180deg);
-}
-
-.combobox-list {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 200px;
-  overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  border-top-color: var(--border);
-  border-radius: 0 0 6px 6px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-
-  li {
-    padding: 8px 12px;
-    cursor: pointer;
-    color: var(--text-h);
-  }
-
-  li.active {
-    background: var(--accent-bg);
-  }
-
-  .combobox-empty {
-    color: var(--muted);
-    cursor: default;
-  }
-}
-
 .connect-main {
   flex: 2 1 0;
   min-width: 0;
@@ -257,12 +188,11 @@
 
 /* Profiling page: profile table with add buttons above, graph below */
 
-/* On desktop the page fills the window: the table takes whatever height the heading, radio
-   buttons and graph leave, and only scrolls when its rows don't fit. Below three rows the
-   page scrolls instead. */
+/* The base picker, history and graph flow down the page. Keep large profile
+   lists bounded without shrinking a few rows beneath their provenance details. */
 @media (min-width: 809px) {
   .profiling-page {
-    height: calc(100svh - 48px);
+    min-height: calc(100svh - 48px);
     display: flex;
     flex-direction: column;
   }
@@ -279,8 +209,8 @@
   }
 
   .profiles .profile-table-wrap {
-    flex-shrink: 1;
-    min-height: calc(4 * var(--row) + 2px);
+    flex-shrink: 0;
+    max-height: 360px;
   }
 }
 
@@ -588,7 +518,7 @@
   th,
   td {
     height: var(--row);
-    padding: 0 12px;
+    padding: 5px 12px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--grid);
     text-align: left;
@@ -699,6 +629,67 @@
   white-space: nowrap;
 }
 
+/* Profiling uses the existing plain buttons, table, and chart. */
+.base-picker,
+.references-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.base-picker > span,
+.references-toolbar > span { margin-right: 4px; }
+.base-picker button,
+.references-toolbar > button,
+.reference-library button,
+.reference-editor button { padding: 4px 8px; font-size: 14px; }
+.choice-button {
+  max-width: 400px;
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  background: transparent;
+  text-align: left;
+}
+.reference-library,
+.reference-editor {
+  margin: 0 0 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+.reference-editor fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  border: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.reference-editor label { display: grid; gap: 4px; }
+.reference-editor input,
+.reference-editor select {
+  max-width: 320px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-h);
+  background: var(--input-bg);
+}
+.saved-reference-list { list-style: none; margin: 0; padding: 0; }
+.saved-reference-list > li { padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.saved-reference-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.saved-reference-choice > span { flex: 1; min-width: 200px; }
+.saved-reference-choice small { display: block; color: var(--muted); font-size: 12px; }
+.reference-versions { margin: 8px 0 0 16px; }
+.pump-dc { font-variant-numeric: tabular-nums; }
+.profile-save { display: flex; padding: 4px; border: none; color: var(--muted); background: none; }
+.profile-save:hover { color: var(--accent); }
+
 @media (max-width: 808px) {
   .connect-panels {
     flex-direction: column;
@@ -715,3 +706,53 @@
   color: var(--muted);
   margin: 0 0 12px;
 }
+
+.pump-picker-button {
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-picker .add-menu-pop {
+  width: 100%;
+  min-width: 0;
+}
+
+.pump-side-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.choice-pagination, .history-heading, .history-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  flex-wrap: wrap;
+}
+
+.choice-pagination button, .history-heading button, .history-search button, .profile-load-state button {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.dispense-history {
+  border-top: 1px solid var(--border);
+  margin-bottom: 12px;
+  padding: 8px 0;
+  flex-shrink: 0;
+}
+
+.history-heading { justify-content: space-between; }
+.history-heading h2 { margin: 0; font-size: 16px; }
+.history-search label { display: flex; align-items: center; gap: 8px; }
+.history-search input { width: 12ch; }
+.history-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
+.history-list button { display: block; padding: 6px 8px; width: 100%; text-align: left; font-size: 13px; }
+.profile-table .profile-load-state { white-space: normal; min-width: 120px; max-width: 300px; font-size: 12px; }
+.profile-cycle, .profile-recorded { display: block; font-size: 11px; color: var(--muted); margin: 2px 0; }
+.trace-error { color: var(--error); }

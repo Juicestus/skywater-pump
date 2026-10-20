@@ -1,14 +1,20 @@
 # SkyWater Pump Portal
 
-## For Demo Only
+## For DB-UI Demo Only
 
-The client is a React demo. The backend has PostgreSQL/Drizzle storage and read/write APIs;
-live Entegris collection and the UI connection remain to be implemented.
+The client is a React demo. The Profiling page and sidebar pump picker read pumps
+and dispenses from the backend API (PostgreSQL/Drizzle). If the API can't be
+reached, the client falls back to built-in mock data and says so at the top of the
+page. The Status, Confirm, and Export Data pages are not connected yet, and live
+Entegris collection through the bridge remains to be implemented.
 
 ### Prerequisites
 
 - **Node.js 20.19+ or 22.12+**
 - npm (comes with Node)
+- **Docker Desktop**, only for the local database (see [Backend development](#backend-development))
+
+### Quick start (mock data only)
 
 1. Install dependencies from the repo root:
    ```bash
@@ -20,7 +26,11 @@ live Entegris collection and the UI connection remain to be implemented.
    npm run dev -w client
    ```
 
-3. Open the URL shown in the terminal, usually **http://localhost:5173**.
+3. Open the URL shown in the terminal, usually **http://localhost:5173**. With no
+   backend running, it shows mock data.
+
+To see real data from the database, follow [Backend development](#backend-development)
+instead, which starts the client and server together.
 
 ## Backend development
 
@@ -32,6 +42,8 @@ npm run db:local:up
 npm run db:migrate
 npm run dev
 ```
+
+NOTE: If you already have a `server/.env` from an earlier version, re-copy it from `server/.env.example` or update it to match (`PORT=5001` and `DATABASE_URL`).
 
 `db:local:up` uses Docker for a local development database. To use an existing
 PostgreSQL server, set `DATABASE_URL` in `server/.env` and skip that step.
@@ -52,14 +64,13 @@ python3 scripts/demo_data.py dispense --pump-id 1 --cycle 101 --phase 90
 ```
 
 See [demo data and write API](docs/demo-data.md) for waveform options, multiple
-channels, status/alarm records, and arbitrary field input. The UI still uses mock
-data until it is connected to these APIs.
+channels, status/alarm records, and arbitrary field input. Reload the page after adding data; for now, the UI fetches when the page is loaded.
 
 ## Description
 
-During photolithography, front-end and back-end pumps work together, but they run on separate software systems that do not communicate with each other. This project delivers a React, Express, Node.js, and PostgreSQL web portal that aggregates this pump data into one accessible online database. Allowing maintenance staff to use information that was previously difficult to access.
+During photolithography, front-end and back-end pumps work together, but they run on separate software systems that do not communicate with each other. This project delivers a React, Express, Node.js, and PostgreSQL web portal that aggregates this pump data into one accessible online database. This allows maintenance staff to use information that was previously difficult to access.
 
-This project combines full-stack development, database design, systems integration, and industrial data in a real wafer-manufacturing enviornment.
+This project combines full-stack development, database design, systems integration, and industrial data in a real wafer-manufacturing environment.
 
 
 ## Design documentation

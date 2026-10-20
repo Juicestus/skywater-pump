@@ -42,8 +42,7 @@ The API defaults to port **5001**.
 
 ## Documentation
 
-- [Demo data and write API](docs/demo-data.md)
-- [Profiling data loading and read API](docs/profiling.md)
+- [Demo data](docs/demo-data.md)
 - [Comparison references](docs/parallel-reference-system-notes/README.md)
 - [Data model and ERD](docs/database/README.md)
 

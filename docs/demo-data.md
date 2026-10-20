@@ -2,7 +2,7 @@
 
 `scripts/demo_data.py` uses Python 3.10+ and its standard library. No pip packages
 or database credentials are needed. Start the migrated backend as described in
-the main README. The script sends HTTP requests to `http://localhost:5000/api`;
+the main README. The script sends HTTP requests to `http://localhost:5001/api`;
 use `--url http://host:port/api` before the command to select another API.
 
 Each command adds the record you describe. It does not load a fixed dataset.

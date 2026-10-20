@@ -36,7 +36,7 @@ npm run dev
 `db:local:up` uses Docker for a local development database. To use an existing
 PostgreSQL server, set `DATABASE_URL` in `server/.env` and skip that step.
 Docker is not required on the deployment computer. Stop the server before running
-migrations. The API defaults to port 5000.
+migrations. The API defaults to port 5001 (macOS AirPlay Receiver uses 5000).
 
 Optionally initialize the bridge submodule with `git submodule update --init --recursive`
 and run `npm run db:seed` to load the example CSV. Production data will come through

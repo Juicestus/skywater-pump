@@ -1,11 +1,18 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, loadEnv } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  // Send API calls to the Express server (server/src/config.ts defaults PORT to 5000).
-  server: {
-    proxy: { '/api': 'http://localhost:5000' },
-  },
+export default defineConfig(({ mode }) => {
+  // Follow the Express server's PORT from server/.env (server/src/config.ts defaults it to 5001).
+  const serverEnv = loadEnv(mode, fileURLToPath(new URL('../server', import.meta.url)), '')
+  const apiPort = serverEnv.PORT || '5001'
+
+  return {
+    plugins: [react()],
+    // Send API calls to the Express server.
+    server: {
+      proxy: { '/api': `http://localhost:${apiPort}` },
+    },
+  }
 })

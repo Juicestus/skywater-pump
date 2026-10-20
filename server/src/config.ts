@@ -43,7 +43,7 @@ export function databaseSettings() {
 }
 
 export function serverSettings() {
-  const port = positiveInteger(process.env.PORT, 5000, 'PORT');
+  const port = positiveInteger(process.env.PORT, 5001, 'PORT');
   if (port > 65535) throw new Error('PORT must be at most 65535');
   return { port, clientUrl: process.env.CLIENT_URL ?? 'http://localhost:5173' };
 }

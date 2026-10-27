@@ -16,14 +16,13 @@ const QUICK_ACTIONS = [
   '(1) Dispense',
 ] as const
 
-function PumpPicker() {
-  const [pump, setPump] = useState<Pump | undefined>()
+function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => void }) {
   return (
     <section className="pump-side">
       <span className="pump-side-label">Pump</span>
       <ChoiceMenu label="Choose pump" kind="pump" sidebar disabled={false}
         icon={<span>{pump ? `${pump.serial} · ${pump.name}` : 'Search pumps…'}</span>}
-        onPick={(choice) => setPump(choice.pump)} />
+        onPick={(choice) => { if (choice.pump) onPick(choice.pump) }} />
     </section>
   )
 }
@@ -69,7 +68,7 @@ function ExportDataPage() {
   return <h1>Export Data</h1>
 }
 
-const PAGES: Record<Page, () => ReactElement> = {
+const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {
   Status: StatusPage,
   Profiling: ProfilingPage,
   Confirm: ConfirmPage,
@@ -79,6 +78,7 @@ const PAGES: Record<Page, () => ReactElement> = {
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [page, setPage] = useState<Page>('Status')
+  const [pump, setPump] = useState<Pump | undefined>()
   const PageContent = PAGES[page]
   return (
       <div className="dashboard">
@@ -122,7 +122,7 @@ function App() {
               {item}
             </button>
           ))}
-          <PumpPicker />
+          <PumpPicker pump={pump} onPick={setPump} />
         </nav>
 
         <main className="dashboard-main">
@@ -131,7 +131,7 @@ function App() {
               Demo mode · Showing sample data. <a href="?">Use database</a>
             </p>
           )}
-          <PageContent />
+          <PageContent pump={pump} />
         </main>
       </div>
   )

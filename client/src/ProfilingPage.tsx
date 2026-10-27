@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
-import { getDispenses, type Dispense, type ReferenceVersion } from './api'
+import { useMemo, useReducer, useState, type CSSProperties } from 'react'
+import type { Dispense, ReferenceVersion } from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { DispenseHistory } from './DispenseHistory'
 import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
 import { initialProfilingState, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
-import { readingAt, toProfile, type FullTrace, type Profile, type Pump, type TraceName } from './profiles'
+import { readingAt, toProfile, type FullTrace, type Pump, type TraceName } from './profiles'
 import { formatValue, type ChartAxis } from './chartAxes'
 import { queryClient } from './queryClient'
 
@@ -78,16 +78,21 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onHove
   </tr>
 }
 
-export function ProfilingPage() {
+export function ProfilingPage({ pump }: { pump?: Pump }) {
   const [state, dispatch] = useReducer(profilingReducer, initialProfilingState)
   const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
   const [cursorTime, setCursorTime] = useState<number | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  const [history, setHistory] = useState<{ pump: Pump; purpose: 'base' | 'reference' } | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [history, setHistory] = useState<Pump | null>(null)
   const [error, setError] = useState('')
-  const latestRequest = useRef<AbortController | null>(null)
-  useEffect(() => () => latestRequest.current?.abort(), [])
+
+  // The sidebar pump sets the base to its latest dispense, on mount and whenever a pump is picked there.
+  const [sidebarPump, setSidebarPump] = useState<Pump | undefined>()
+  if (pump && pump !== sidebarPump) {
+    setSidebarPump(pump); setHistory(null)
+    if (pump.latest) { dispatch({ type: 'base', profile: toProfile(pump.latest, pump) }); setError('') }
+    else setError('No dispenses recorded for this pump.')
+  }
 
   const rows = useMemo<ReferenceSlot[]>(() => state.base ? [
     { key: -1, letter: 'Base', selection: { kind: 'dispense', profile: state.base }, hidden: false }, ...state.references,
@@ -110,24 +115,6 @@ export function ProfilingPage() {
   }), [rows, traces, native.loaded, saved.loaded])
 
   const isListed = (id: number) => state.base?.dispenseId === id || state.references.some((slot) => sourceDispenseId(slot.selection) === id)
-  const chooseBase = (profile: Profile) => {
-    latestRequest.current?.abort(); setBusy(false)
-    dispatch({ type: 'base', profile }); setHistory(null); setError('')
-  }
-  const latest = async (pump: Pump, cached = false) => {
-    latestRequest.current?.abort()
-    if (cached && pump.latest) { setBusy(false); chooseBase(toProfile(pump.latest, pump)); return }
-    const controller = new AbortController(); latestRequest.current = controller
-    setBusy(true); setError('')
-    try {
-      const page = await getDispenses(pump.id, { limit: 1 }, controller.signal)
-      controller.signal.throwIfAborted()
-      if (page.items[0]) chooseBase(toProfile(page.items[0], pump))
-      else setError('No dispenses recorded for this pump.')
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not load latest dispense')
-    } finally { if (!controller.signal.aborted) setBusy(false) }
-  }
   const retry = (slot: ReferenceSlot) => {
     const selected = slot.selection
     void queryClient.refetchQueries({ predicate: (query) => query.state.status === 'error' && (
@@ -138,32 +125,23 @@ export function ProfilingPage() {
     ? native.loaded[traceKey(slot.selection.profile.dispenseId, name)] : saved.loaded[traceKey(slot.selection.version.id, name)]
 
   return <div className="profiling-page">
-    <div className="profiling-title"><h1>Profiling</h1></div>
-    <div className="base-picker">
-      <span>Base dispense</span>
-      <ChoiceMenu text label="Choose base pump" icon={<span>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'Choose pump…'}</span>}
-        kind="pump" disabled={busy} onPick={(choice) => { if (choice.pump) void latest(choice.pump, true) }} />
-      {state.base && <>
-        <button type="button" disabled={busy} onClick={() => void latest(state.base!.pump)}>Latest</button>
-        <button type="button" disabled={busy} aria-expanded={history?.purpose === 'base'}
-          onClick={() => setHistory(history?.purpose === 'base' ? null : { pump: state.base!.pump, purpose: 'base' })}>Browse</button>
-      </>}
+    <div className="profiling-title">
+      <h1>Profiling</h1>
+      <p className="base-indicator"><span>Base dispense</span>
+        <strong>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'None'}</strong>
+        <small>Choose from sidebar</small>
+      </p>
     </div>
-    {busy && <p className="profiles-notice" role="status">Loading latest dispense…</p>}
     {error && <p className="profiles-errors" role="alert">{error}</p>}
     {state.base && <>
       <div className="references-toolbar">
         <span>References</span>
         <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} kind="pump" disabled={false}
-          onPick={(choice) => { if (choice.pump) setHistory({ pump: choice.pump, purpose: 'reference' }) }} />
+          onPick={(choice) => { if (choice.pump) setHistory(choice.pump) }} />
       </div>
-      {history && <DispenseHistory key={`${history.pump.id}-${history.purpose}`} pump={history.pump} full={false}
-        isListed={history.purpose === 'base' ? (id) => state.base!.dispenseId === id : isListed}
-        actionLabel={history.purpose === 'base' ? 'Use as base' : 'Add reference'}
-        onAdd={(profile) => {
-          if (history.purpose === 'base') chooseBase(profile)
-          else { dispatch({ type: 'add', selection: { kind: 'dispense', profile } }); setHistory(null) }
-        }} onClose={() => setHistory(null)} />}
+      {history && <DispenseHistory key={history.id} pump={history} full={false} isListed={isListed} actionLabel="Add reference"
+        onAdd={(profile) => { dispatch({ type: 'add', selection: { kind: 'dispense', profile } }); setHistory(null) }}
+        onClose={() => setHistory(null)} />}
       <section className="profiles">
         <div className="profile-table-wrap"><table className="profile-table">
           <thead><tr><th scope="col"><span className="visually-hidden">Profile</span></th><th scope="col">Show</th>
@@ -183,7 +161,7 @@ export function ProfilingPage() {
             })}
             onToggle={() => dispatch({ type: 'toggle', key: slot.key })}
             onRemove={() => {
-              if (slot.letter === 'Base') { latestRequest.current?.abort(); setBusy(false); dispatch({ type: 'clear' }); setHistory(null) }
+              if (slot.letter === 'Base') { dispatch({ type: 'clear' }); setHistory(null) }
               else dispatch({ type: 'remove', key: slot.key })
               setHovered(null)
             }}

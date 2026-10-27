@@ -227,6 +227,25 @@
   }
 }
 
+.base-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+
+  strong {
+    color: var(--text-h);
+    font-weight: 500;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+}
+
 .profiling-actions {
   display: flex;
   gap: 8px;
@@ -630,7 +649,6 @@
 }
 
 /* Profiling uses the existing plain buttons, table, and chart. */
-.base-picker,
 .references-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -639,19 +657,10 @@
   margin-bottom: 16px;
   font-size: 14px;
 }
-.base-picker > span,
 .references-toolbar > span { margin-right: 4px; }
-.base-picker button,
 .references-toolbar > button,
 .reference-library button,
 .reference-editor button { padding: 4px 8px; font-size: 14px; }
-.choice-button {
-  max-width: 400px;
-  border: 1px solid var(--border);
-  color: var(--text-h);
-  background: transparent;
-  text-align: left;
-}
 .reference-library,
 .reference-editor {
   margin: 0 0 16px;

@@ -32,8 +32,8 @@ def wave_args(parser):
 
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--url', default=os.environ.get('SKYWATER_API_URL', 'http://localhost:5000/api'),
-                     help='API base URL (default: SKYWATER_API_URL or http://localhost:5000/api)')
+    cli.add_argument('--url', default=os.environ.get('SKYWATER_API_URL', 'http://localhost:5001/api'),
+                     help='API base URL (default: SKYWATER_API_URL or http://localhost:5001/api)')
     cli.add_argument('--dry-run', action='store_true', help='Print the HTTP request without sending it')
     commands = cli.add_subparsers(dest='command', required=True)
 

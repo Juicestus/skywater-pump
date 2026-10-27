@@ -4,6 +4,7 @@ import {
   text, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { type TraceValueKind } from './trace-format.js';
+import type { ReferenceChannel, ReferenceSource } from '../../../shared/src/references.js';
 
 const id = (name: string) => bigint(name, { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -182,3 +183,40 @@ export type Pump = typeof pumps.$inferSelect;
 export type NewPump = typeof pumps.$inferInsert;
 export type Dispense = typeof dispenses.$inferSelect;
 export type NewDispense = typeof dispenses.$inferInsert;
+
+export const referenceProfiles = pgTable('reference_profile', {
+  id: id('reference_id'),
+  name: text('name').notNull(),
+  chemical: text('chemical').notNull(),
+  description: text('description'),
+  createdAt: time('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('reference_profile_chemical_idx').on(table.chemical, table.id),
+  check('reference_profile_name_check', sql`length(trim(${table.name})) between 1 and 120`),
+  check('reference_profile_chemical_check', sql`length(trim(${table.chemical})) between 1 and 200`),
+]);
+
+// Append-only through the API. Each version owns a snapshot of provenance and an immutable
+// object reference; choosing another baseline never changes a recorded pump comparison.
+export const referenceVersions = pgTable('reference_version', {
+  id: id('version_id'),
+  referenceId: bigint('reference_id', { mode: 'number' }).notNull().references(() => referenceProfiles.id),
+  versionNumber: integer('version_number').notNull(),
+  notes: text('notes'),
+  sourceDispenseId: bigint('source_dispense_id', { mode: 'number' }).notNull().references(() => dispenses.id),
+  source: jsonb('source').$type<ReferenceSource>().notNull(),
+  channels: jsonb('channels').$type<ReferenceChannel[]>().notNull(),
+  objectKey: text('object_key').notNull(),
+  sha256: text('sha256').notNull(),
+  byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+  formatVersion: integer('format_version').notNull(),
+  createdAt: time('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('reference_version_number_idx').on(table.referenceId, table.versionNumber),
+  check('reference_version_number_check', sql`${table.versionNumber} > 0`),
+  check('reference_version_object_check', sql`${table.objectKey} = 'traces/' || ${table.sha256} || '.json'
+    and ${table.sha256} ~ '^[a-f0-9]{64}$' and ${table.byteLength} > 0 and ${table.formatVersion} = 1`),
+  check('reference_version_channels_check', sql`jsonb_typeof(${table.channels}) = 'array' and jsonb_array_length(${table.channels}) > 0`),
+  check('reference_version_source_check', sql`coalesce(${table.source}->>'kind' = 'dispense'
+    and ${table.source}->>'dispenseId' = ${table.sourceDispenseId}::text, false)`),
+]);

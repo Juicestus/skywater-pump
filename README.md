@@ -1,30 +1,25 @@
 # SkyWater Pump Portal
 
-## For Demo Only
+React, Express, and PostgreSQL portal for comparing SkyWater's Entegris pump data.
 
-The client is a React demo. The backend has PostgreSQL/Drizzle storage and read/write APIs;
-live Entegris collection and the UI connection remain to be implemented.
+**Current status:** Profiling reads stored pump data. Status, Confirm, Export Data,
+and live bridge ingestion are unfinished.
 
-### Prerequisites
+## Quick start
 
-- **Node.js 20.19+ or 22.12+**
-- npm (comes with Node)
+Requires Node.js **20.19+ or 22.12+** and npm. Run from the repository root:
 
-1. Install dependencies from the repo root:
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+npm run dev -w client
+```
 
-2. Start the client:
-   ```bash
-   npm run dev -w client
-   ```
-
-3. Open the URL shown in the terminal, usually **http://localhost:5173**.
+Open [http://localhost:5173/?demo=1](http://localhost:5173/?demo=1) for mock data
+without a backend.
 
 ## Backend development
 
-After installing dependencies, configure the server and start it with the client:
+For first-time setup, install dependencies as above, then:
 
 ```bash
 cp server/.env.example server/.env
@@ -33,38 +28,23 @@ npm run db:migrate
 npm run dev
 ```
 
-`db:local:up` uses Docker for a local development database. To use an existing
-PostgreSQL server, set `DATABASE_URL` in `server/.env` and skip that step.
-Docker is not required on the deployment computer. Stop the server before running
-migrations. The API defaults to port 5000.
+Open [http://localhost:5173](http://localhost:5173) for database-backed Profiling.
+The API defaults to port **5001**.
 
-Optionally initialize the bridge submodule with `git submodule update --init --recursive`
-and run `npm run db:seed` to load the example CSV. Production data will come through
-the bridge. Trace samples are local files under `server/data/trace-objects`
-(configurable with `TRACE_OBJECT_DIR`); back them up together with PostgreSQL.
+- `db:local:up` requires Docker Desktop. For an existing PostgreSQL server, set
+  `DATABASE_URL` in `server/.env` and skip that command.
+- Keep an existing `.env`; update it against `.env.example` as needed. Stop the
+  server before running migrations.
+- For example data, run `git submodule update --init --recursive`, then
+  `npm run db:seed`.
+- Back up PostgreSQL and `TRACE_OBJECT_DIR` together; traces default to
+  `server/data/trace-objects`.
 
-To add custom demo records through the API, use the standard-library Python CLI:
+## Documentation
 
-```bash
-python3 scripts/demo_data.py pump --serial DEMO-001 --name 'Demo pump' --chemical NEG
-# Use the returned pump ID:
-python3 scripts/demo_data.py dispense --pump-id 1 --cycle 101 --phase 90
-```
-
-See [demo data and write API](docs/demo-data.md) for waveform options, multiple
-channels, status/alarm records, and arbitrary field input. The UI still uses mock
-data until it is connected to these APIs.
-
-## Description
-
-During photolithography, front-end and back-end pumps work together, but they run on separate software systems that do not communicate with each other. This project delivers a React, Express, Node.js, and PostgreSQL web portal that aggregates this pump data into one accessible online database. Allowing maintenance staff to use information that was previously difficult to access.
-
-This project combines full-stack development, database design, systems integration, and industrial data in a real wafer-manufacturing enviornment.
-
-
-## Design documentation
-
-- [Proposed pump data model and ERD](docs/database/README.md) — draft for discussion; includes the diagram and Python generator.
+- [Demo data](docs/demo-data.md)
+- [Comparison references](docs/parallel-reference-system-notes/README.md)
+- [Data model and ERD](docs/database/README.md)
 
 ## Team
 

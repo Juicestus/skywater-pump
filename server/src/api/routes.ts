@@ -1,17 +1,30 @@
 import { Router } from 'express';
-import { and, asc, desc, eq, gt, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
 import type { TraceObjectStore } from '../storage/trace-objects.js';
 import { readTracePage } from '../db/traces.js';
-import { allowedQuery, BadRequest, page, pagination, positiveId, timeRange, traceWindow } from './validation.js';
+import { allowedQuery, BadRequest, cycleNumber, page, pagination, positiveId, queryBoolean, queryText, timeRange, traceWindow } from './validation.js';
+
+// Use the same chemical grouping as the UI, including pumps without a resist name.
+const chemicalName = sql<string>`coalesce(${pumps.resistName}, ${pumps.fluidName}, 'Unknown')`;
+const literalSearch = (value: string) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 
 export function createDataRouter(db: Database, store: TraceObjectStore) {
   const router = Router();
 
   router.get('/pumps', async (req, res) => {
-    allowedQuery(req.query, ['limit', 'cursor']);
+    allowedQuery(req.query, ['limit', 'cursor', 'q', 'chemical', 'hasDispenses']);
     const { limit, cursor } = pagination(req.query);
+    const search = queryText(req.query.q, 'q');
+    const chemical = queryText(req.query.chemical, 'chemical');
+    const hasDispenses = queryBoolean(req.query.hasDispenses, 'hasDispenses');
+    // A lateral LIMIT 1 uses dispense_history_idx without loading each pump's history.
+    const latest = db.select({
+      id: dispenses.id, pumpId: dispenses.pumpId, cycleNumber: dispenses.cycleNumber,
+      triggeredAt: dispenses.triggeredAt,
+    }).from(dispenses).where(eq(dispenses.pumpId, pumps.id))
+      .orderBy(desc(dispenses.triggeredAt), desc(dispenses.id)).limit(1).as('latest_dispense');
     // Connection details are deployment settings, not part of the public read model.
     const rows = await db.select({
       id: pumps.id, serialNumber: pumps.serialNumber, pumpName: pumps.pumpName,
@@ -19,9 +32,30 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
       customerName: pumps.customerName, fabName: pumps.fabName, toolName: pumps.toolName,
       coaterName: pumps.coaterName, nozzleName: pumps.nozzleName, resistName: pumps.resistName,
       fluidName: pumps.fluidName, createdAt: pumps.createdAt,
-    }).from(pumps).where(cursor === undefined ? undefined : gt(pumps.id, cursor))
+      latestDispense: {
+        id: latest.id, pumpId: latest.pumpId, cycleNumber: latest.cycleNumber, triggeredAt: latest.triggeredAt,
+      },
+    }).from(pumps).leftJoinLateral(latest, sql`true`).where(and(
+      cursor === undefined ? undefined : gt(pumps.id, cursor),
+      search === undefined ? undefined : or(ilike(pumps.serialNumber, literalSearch(search)), ilike(pumps.pumpName, literalSearch(search))),
+      chemical === undefined ? undefined : eq(chemicalName, chemical),
+      hasDispenses ? isNotNull(latest.id) : undefined,
+    ))
       .orderBy(asc(pumps.id)).limit(limit + 1);
     res.json(page(rows, limit));
+  });
+
+  router.get('/chemicals', async (req, res) => {
+    allowedQuery(req.query, ['limit', 'cursor', 'q']);
+    const { limit } = pagination({ limit: req.query.limit });
+    const cursor = queryText(req.query.cursor, 'cursor');
+    const search = queryText(req.query.q, 'q');
+    const rows = await db.selectDistinct({ name: chemicalName }).from(pumps).where(and(
+      cursor === undefined ? undefined : gt(chemicalName, cursor),
+      search === undefined ? undefined : ilike(chemicalName, literalSearch(search)),
+    )).orderBy(asc(chemicalName)).limit(limit + 1);
+    const items = rows.slice(0, limit).map((row) => row.name);
+    res.json({ items, nextCursor: rows.length > limit ? items[items.length - 1] : null });
   });
 
   router.get('/pumps/:pumpId', async (req, res) => {
@@ -34,10 +68,11 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
   });
 
   router.get('/pumps/:pumpId/dispenses', async (req, res) => {
-    allowedQuery(req.query, ['limit', 'cursor', 'from', 'to']);
+    allowedQuery(req.query, ['limit', 'cursor', 'from', 'to', 'cycleNumber']);
     const pumpId = positiveId(req.params.pumpId, 'pumpId');
     const { limit, cursor } = pagination(req.query);
     const { from, to } = timeRange(req.query);
+    const cycle = cycleNumber(req.query.cycleNumber);
     const [pump] = await db.select({ id: pumps.id }).from(pumps).where(eq(pumps.id, pumpId)).limit(1);
     if (!pump) { res.status(404).json({ message: 'Pump not found' }); return; }
     if (cursor !== undefined) {
@@ -61,6 +96,7 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
       cycleDurationS: dispenses.cycleDurationS,
     }).from(dispenses).where(and(
       eq(dispenses.pumpId, pumpId),
+      cycle === undefined ? undefined : eq(dispenses.cycleNumber, cycle),
       from === undefined ? undefined : gte(dispenses.triggeredAt, from),
       to === undefined ? undefined : lt(dispenses.triggeredAt, to), beforeCursor,
     )).orderBy(desc(dispenses.triggeredAt), desc(dispenses.id)).limit(limit + 1);

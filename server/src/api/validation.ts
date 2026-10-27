@@ -46,6 +46,28 @@ export function allowedQuery(query: Record<string, unknown>, allowed: string[]) 
   }
 }
 
+export function queryText(value: unknown, name: string, maxLength = 200): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.length > maxLength) {
+    throw new BadRequest(`${name} must be text of at most ${maxLength} characters`);
+  }
+  return value.trim() || undefined;
+}
+
+export function queryBoolean(value: unknown, name: string): boolean {
+  if (value === undefined || value === 'false') return false;
+  if (value === 'true') return true;
+  throw new BadRequest(`${name} must be true or false`);
+}
+
+export function cycleNumber(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new BadRequest('cycleNumber must be a non-negative safe integer');
+  }
+  return Number(value);
+}
+
 export function traceWindow(query: Record<string, unknown>) {
   let startIndex = 0;
   if (query.startIndex !== undefined) {

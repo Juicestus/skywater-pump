@@ -1,7 +1,8 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import './App.css'
 import type { Pump } from './profiles'
-import { DEMO_MODE } from './api'
+import { toPump } from './profiles'
+import { DEMO_MODE, getPump, getDispenses} from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
 
@@ -77,8 +78,43 @@ const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {
 
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [page, setPage] = useState<Page>('Status')
+  // const [page, setPage] = useState<Page>('Status')
+  const[page, setPage] =
+  useState<Page>(() => {
+    const p = new
+    URLSearchParams(location.search).get('page')
+    return NAV_ITEMS.includes(p as Page) ? (p as Page) : 'Status'
+  })
   const [pump, setPump] = useState<Pump | undefined>()
+  const [initialPumpId] = useState(() => Number(new URLSearchParams(location.search).get('pump')))
+
+  //write the URL when state changes
+  useEffect(() => {
+    const params = new
+    URLSearchParams(location.search)
+    params.set('page', page)
+    if (pump) params.set('pump', String(pump.id))
+    else params.delete('pump') 
+    history.replaceState(null, '', `?${params}`)
+  }, [page, pump])
+  // Restore the pump from the URL on load
+  useEffect(() => {
+    if (!initialPumpId) return
+    const controller = new AbortController()
+
+    async function restore() {
+      const [p, dispenses] = await Promise.all([
+        getPump(initialPumpId, controller.signal),
+        getDispenses(initialPumpId, { limit: 1 }, controller.signal),
+      ])
+      const latest = dispenses.items[0] ?? null
+      setPump(toPump({ ...p, latestDispense: latest }))
+    }
+
+    restore().catch(() => {})
+    return () => controller.abort()
+  }, [initialPumpId])
+
   const PageContent = PAGES[page]
   return (
       <div className="dashboard">

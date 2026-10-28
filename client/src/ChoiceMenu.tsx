@@ -9,9 +9,10 @@ export interface Choice {
   pump?: Pump
 }
 
-export function ChoiceMenu({ label, icon, kind, disabled, onPick, children, sidebar = false }: {
+export function ChoiceMenu({ label, icon, text, kind, disabled, onPick, children, sidebar = false }: {
   label: string
   icon: ReactNode
+  text?: string
   kind: 'pump' | 'chemical'
   disabled: boolean
   onPick: (choice: Choice) => void
@@ -65,12 +66,12 @@ export function ChoiceMenu({ label, icon, kind, disabled, onPick, children, side
     <div ref={menuRef} className={`add-menu${sidebar ? ' sidebar-picker' : ''}`}
       onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close() }}
       onKeyDown={(event) => { if (event.key === 'Escape') close() }}>
-      <button type="button" className={sidebar ? 'pump-picker-button' : 'icon-button'}
+      <button type="button" className={sidebar ? 'pump-picker-button' : text ? 'text-button' : 'icon-button'}
         aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
         onClick={(event) => { event.currentTarget.focus(); if (open) close(); else setOpen(true) }}>
-        {icon}
+        {icon}{text}
       </button>
-      {!sidebar && <span className="tooltip" aria-hidden="true">{label}</span>}
+      {!sidebar && !text && <span className="tooltip" aria-hidden="true">{label}</span>}
       {open && (
         <div className="add-menu-pop">
           {children}

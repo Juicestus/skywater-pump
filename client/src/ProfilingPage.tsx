@@ -128,15 +128,14 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     <div className="profiling-title">
       <h1>Profiling</h1>
       <p className="base-indicator"><span>Base dispense</span>
-        <strong>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'None'}</strong>
+        <strong style={{ color: colorFor('Base') }}>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'None'}</strong>
         <small>Choose from sidebar</small>
       </p>
     </div>
     {error && <p className="profiles-errors" role="alert">{error}</p>}
     {state.base && <>
       <div className="references-toolbar">
-        <span>References</span>
-        <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} kind="pump" disabled={false}
+        <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} text="Add References" kind="pump" disabled={false}
           onPick={(choice) => { if (choice.pump) setHistory(choice.pump) }} />
       </div>
       {history && <DispenseHistory key={history.id} pump={history} full={false} isListed={isListed} actionLabel="Add reference"

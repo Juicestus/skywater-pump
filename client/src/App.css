@@ -298,6 +298,31 @@
   }
 }
 
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  background: transparent;
+  font-size: 14px;
+
+  &:hover:not(:disabled) {
+    background: var(--accent-bg);
+  }
+
+  &:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 1024px) {
+    height: 34px;
+  }
+}
+
 /* Count badge on the hourglass, knocked out of the lines beneath it */
 .hourglass-count {
   font: 700 11px var(--sans);

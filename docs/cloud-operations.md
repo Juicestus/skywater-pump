@@ -6,26 +6,45 @@ Install npm dependencies, supply a private environment bundle and its service-ac
 
 ```sh
 ENV_FILE=secrets/dev.env npm run db:check
-ENV_FILE=secrets/dev.env npm run cloud:check
 ENV_FILE=secrets/dev.env npm run db:migrate
 ENV_FILE=secrets/dev.env npm run dev
 ```
 
 `ENV_FILE` is relative to `server/` (absolute paths also work). If omitted, the server reads `server/.env`. Explicit process variables take precedence. Only one env file is loaded. Google keys resolve relative to `server/`, independently of the launch directory. Keep files owner-readable only (`chmod 600`) and `server/secrets/` private (`chmod 700`). Never put keys, passwords or credential URLs in Git or `VITE_*` settings. Use the placeholders in `server/.env.example`; the supplied development password stays in the private bundle.
 
-Normal runtime uses the in-process Cloud SQL connector with public-IP selection and the existing `postgres` login. It needs no Docker, gcloud login, external proxy or authorized-network entry. The connector supplies an encrypted stream to `pg`; SQL and GCS use the same explicit key. Hosted runtime may omit the key and use its attached identity through ADC. The app fails on missing/bad keys and inaccessible databases; storage errors propagate and never select local files. Run `cloud:check` before activation to verify object access as well as SQL.
+Normal runtime uses the in-process Cloud SQL connector with public-IP selection and the existing `postgres` login. It needs no Docker, gcloud login, external proxy or authorized-network entry. The connector supplies an encrypted stream to `pg`; SQL and GCS use the same explicit key. Hosted runtime may omit the key and use its attached identity through ADC. The app fails on missing/bad keys and inaccessible databases; storage errors propagate and never select local files. `cloud:check` separately tests SQL, GCS operations, and credential isolation; its current isolation failure is explained below.
 
-Database names must end in the selected `_dev`, `_prod` or `_test`. GCS prefixes must be `dev/`, `prod/`, or `test/` with an optional run directory. Legacy direct development DB `skywater` is permitted only with explicit direct mode. Import/seed commands reject production. Tests require `APP_ENV=test`; the API runner chooses a unique `test/api-<uuid>/` prefix and cleans only its own objects and records. If a test run fails, its object prefix is retained for diagnosis so failed database cleanup cannot leave dangling references. `postgres` has broad SQL privileges across the instance: these guards are application safeguards, not database permissions.
+Database names must end in the selected `_dev`, `_prod` or `_test`. GCS prefixes must be exactly `dev/` or `prod/`; only `test/` permits a run subdirectory. Legacy direct development DB `skywater` is permitted only with explicit direct mode. Import/seed commands reject production. Tests require `APP_ENV=test`; the API runner chooses a unique `test/api-<uuid>/` prefix and cleans only its own objects and records. If a test run fails, its object prefix is retained for diagnosis so failed database cleanup cannot leave dangling references. `postgres` has broad SQL privileges across the instance: these guards are application safeguards, not database permissions.
 
-The default key identity is `skywater-<APP_ENV>@skywater-pump.iam.gserviceaccount.com`. `GOOGLE_SERVICE_ACCOUNT` can explicitly name an existing identity for an administrator's selected operation; it does not grant permissions. Initial migrations and tests used the supplied development identity with this explicit override because separate test/production keys were not supplied. Do not distribute that broad development key as an isolated test or production credential.
+The default key identity is `skywater-<APP_ENV>@skywater-pump.iam.gserviceaccount.com`. `GOOGLE_SERVICE_ACCOUNT` can explicitly name an existing identity for a selected operation; it does not grant permissions. The supplied key is `skywater-dev@skywater-pump.iam.gserviceaccount.com`. Selecting test or production with this shared key requires that explicit override, as shown below. Separate test/production keys have not been supplied.
 
-## Access setup and current blocker
+## Current infrastructure and rollout
 
-Reuse project `skywater-pump` (535097037193), region `us-central1`, instance `skywater-pump:us-central1:skywater-pump`, databases `skywater_dev`, `skywater_prod`, `skywater_test`, and bucket `skywater-pump-pump-data`. Do not create additional SQL users or alter `postgres` privileges. Migrations connect as postgres and create postgres-owned application tables.
+The existing project is `skywater-pump` (535097037193), region `us-central1`. The instance ID is `skywater-pump`, its connection name is `skywater-pump:us-central1:skywater-pump`, and its database engine is PostgreSQL. The SQL user is `postgres`; the bucket is `skywater-pump-pump-data`.
 
-An administrator should provision/select the environment service identities, grant each `roles/cloudsql.client` on the project, and bind `roles/storage.objectUser` on **only its matching managed folder**. That role includes object deletion. Remove or narrow broader inherited object grants that bypass managed-folder isolation, after reviewing other users of the identity. Do not remove unrelated grants. Supply each environment's key privately, or attach the appropriate identity when hosted. Private-file credentials are shared separately from this document.
+| Environment | Database | GCS location |
+| --- | --- | --- |
+| Development | `skywater_dev` | `gs://skywater-pump-pump-data/dev/` |
+| Production | `skywater_prod` | `gs://skywater-pump-pump-data/prod/` |
+| Test | `skywater_test` | `gs://skywater-pump-pump-data/test/` |
 
-Verified with the supplied dev key: SQL connection as postgres, development GCS immutable create/read/hash/delete, and access to the test folder. **Isolation blocker:** a read-only request for a random nonexistent object under `prod/` returns 404 rather than permission-denied 403, demonstrating production read permission. The key cannot inspect project or bucket IAM (403); no IAM policy was changed. `cloud:check` intentionally fails until production reads are denied for dev/test identities. Separate production/test identities and their folder grants remain to be supplied or configured by an administrator. Rerun the check after IAM repair.
+On **2026-10-29**, code commit `3996b35` was pushed to `gcpmig`, and migration `0006_align_bridge_field_names` was applied to all three databases. Existing pump and dispense values were verified unchanged. Development had one pump and one dispense; production and test had none. SQL insert/update privileges were verified for `postgres` in each database. The restarted local API served the renamed field and all ten channels of the existing development capture; the frontend responded successfully. No public web-app hosting was configured as part of this rollout.
+
+For the bridge handoff, share `DB_PASSWORD` from private `server/secrets/dev.env` and the service-account key `server/secrets/skywater-dev.json` separately. Neither file belongs in Git. Reuse the existing SQL user; migrations create `postgres`-owned tables.
+
+## Access verification and isolation
+
+The 2026-10-29 checks verified SQL connections to all three databases, GCS immutable create/read/hash/delete in development, and effective object create/get/list/update/delete permissions on the dev/prod managed folders and the bucket. The shared key also has access to the test folder. Its project and bucket IAM policy reads returned 403, so the exact assigned **Cloud SQL Client** and **Storage Object User** roles could not be independently confirmed. No IAM policy was changed.
+
+The databases and folder prefixes separate stored data, but the current shared credential can access multiple environments. Run the diagnostic separately from startup:
+
+```sh
+ENV_FILE=secrets/dev.env npm run cloud:check
+```
+
+It currently exits nonzero after its functional checks because dev/test production-read denial is also required by the script. A random absent production object returns 404 rather than permission-denied 403. This reports missing IAM isolation; the database rollout and observed SQL/GCS access are complete.
+
+For environment-specific IAM isolation, an administrator can provision separate identities, grant `roles/cloudsql.client` on the project, and bind `roles/storage.objectUser` on only each identity's matching managed folder. Broader grants must also be reviewed because they can bypass folder isolation. Supply the corresponding keys privately or attach the identities when hosted, then rerun `cloud:check`.
 
 Cloud SQL reports automated backups, point-in-time recovery, seven retained daily backups, seven days of transaction logs, standard backup tier, and zonal availability. Bucket soft-delete/versioning settings cannot be read by the supplied identity (403); an administrator must record them and verify retention. The console monthly estimate remains unrecorded.
 
@@ -33,7 +52,14 @@ Cloud SQL reports automated backups, point-in-time recovery, seven retained dail
 
 Stop app/bridge writers, run `db:migrate` for the explicitly selected environment, then restart. The same factory supplies the connector, pool and selected store to migrations, imports and API startup. All close pool and connector on completion. Migrations preserve old nulls and the `(pump_id, cycle_number, triggered_at)` identity. Migration `0006_align_bridge_field_names` renames `dispense.ref_ready_pressure_psi` to `reference_ready_pressure_psi`, preserving its values and matching the bridge JSON. Apply it before starting the updated server; the HTTP field is now `referenceReadyPressurePsi`. Legacy chunks are published and verified in the selected store before their table is dropped; failures retain source chunks. Never point an existing database at a different object prefix unless its referenced objects have been copied and verified there.
 
-For production, use its private bundle and `APP_ENV=prod`, `DB_NAME=skywater_prod`, `GCS_PREFIX=prod/`. Run migrations only; seed/import commands reject this target. Offline `npm run db:generate` needs no network. Drizzle Studio requires an explicitly configured direct connection URL; use Cloud SQL Studio or an optional Auth Proxy for interactive tooling. Neither is a runtime requirement.
+For production, select `APP_ENV=prod`, `DB_NAME=skywater_prod`, and `GCS_PREFIX=prod/`. With the currently supplied shared credential, the explicit migration command is:
+
+```sh
+ENV_FILE=secrets/dev.env APP_ENV=prod DB_NAME=skywater_prod GCS_PREFIX=prod/ \
+  GOOGLE_SERVICE_ACCOUNT=skywater-dev@skywater-pump.iam.gserviceaccount.com npm run db:migrate
+```
+
+`db:migrate` skips already-applied migrations. Seed/import commands reject production. A separately provisioned production env/key bundle can replace the shared bundle and identity override. Offline `npm run db:generate` needs no network. Drizzle Studio requires an explicitly configured direct connection URL; use Cloud SQL Studio or an optional Auth Proxy for interactive tooling. Neither is a runtime requirement.
 
 `npm run db:verify-upgrade -w server` requires an **empty** dedicated test database and refuses to reset an existing database. It constructs the previous schema, a legacy trace and saved reference, applies the migrations/externalization, verifies exact pressure preservation through the column rename and stable samples/references, and deletes only its test rows/object. For repeated upgrade verification, use a separately selected empty database ending in `_test`; do not delete shared test data to run it.
 
@@ -64,9 +90,16 @@ Saving a reference creates an immutable JSON snapshot for that reference only. E
 ```sh
 npm test
 npm run build
-ENV_FILE=secrets/test.env npm run test:api
-ENV_FILE=secrets/test.env npm run cloud:check
 ```
+
+API tests against the existing cloud test database, using the supplied shared key:
+
+```sh
+ENV_FILE=secrets/dev.env APP_ENV=test DB_NAME=skywater_test GCS_PREFIX=test/ \
+  GOOGLE_SERVICE_ACCOUNT=skywater-dev@skywater-pump.iam.gserviceaccount.com npm run test:api
+```
+
+For the 2026-10-29 rollout, 47 unit tests, 21 API tests against disposable local PostgreSQL, the upgrade preservation check, and the build passed. Post-migration checks against Cloud SQL verified unchanged records and write privileges; the local API also read the existing development CSV from GCS successfully.
 
 Unit tests do not need cloud credentials. API tests are separate and require an explicit test target; ordinary `npm test` does not run them. A direct test setup can use `TEST_DATABASE_URL=...` with `TRACE_STORE=local`. Explicit local development uses `DB_CONNECTION_MODE=direct`, `DATABASE_URL=...`, `TRACE_STORE=local`, and `TRACE_OBJECT_DIR=...`; Docker Compose remains optional. No cloud failure triggers that alternative automatically.
 

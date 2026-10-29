@@ -4,6 +4,8 @@ React, Express, and PostgreSQL portal for comparing SkyWater's Entegris pump dat
 
 Profiling reads pump CSV traces directly and preserves immutable saved references. Explicit bridge bundle ingestion is supported; a continuously running collector and public hosting remain separate work.
 
+The 2026-10-29 rollout applied migration `0006_align_bridge_field_names` to `skywater_dev`, `skywater_prod`, and `skywater_test`. Bridge metadata uses the supplied SQL field names, including `reference_ready_pressure_psi`; dispense `serial_number` resolves through `pump_id`. See [connection details and the rollout record](docs/cloud-operations.md#current-infrastructure-and-rollout) and the [direct-writer contract](docs/cloud-operations.md#bridge-ingestion).
+
 ## Cloud development
 
 Requires Node.js **20.19+ or 22.12+** and npm. Supply the private development env file and service-account key under ignored `server/secrets/`, then run from the repository root:
@@ -11,23 +13,21 @@ Requires Node.js **20.19+ or 22.12+** and npm. Supply the private development en
 ```sh
 npm install
 ENV_FILE=secrets/dev.env npm run db:check
-ENV_FILE=secrets/dev.env npm run cloud:check
 ENV_FILE=secrets/dev.env npm run db:migrate
 ENV_FILE=secrets/dev.env npm run dev
 ```
 
 Alternatively configure private `server/.env` using `server/.env.example` and omit `ENV_FILE`. Preserve an existing env file before activation. Runtime uses Cloud SQL and GCS directly from Node, without Docker, gcloud login or an external SQL proxy. The API defaults to port **5001**; open [Profiling](http://localhost:5173). Never put credentials in frontend variables.
 
-The supplied dev key currently has production object-read access; `cloud:check` reports this as an isolation blocker. See the access setup and verified findings in [cloud operations](docs/cloud-operations.md).
+The supplied key can access all three environments. Database names and GCS folders separate their data; this credential is not restricted to one environment. Run `ENV_FILE=secrets/dev.env npm run cloud:check` as a separate diagnostic: it verifies SQL and GCS access, then currently exits nonzero because its isolation check requires dev/test credentials to be denied production reads. See [access verification and isolation](docs/cloud-operations.md#access-verification-and-isolation).
 
 ```sh
 ENV_FILE=secrets/dev.env npm run bridge:import -- server/test/fixtures/bridge-8122fd5 ML08333/74645/dispense.json
 npm test
 npm run build
-ENV_FILE=secrets/test.env npm run test:api
 ```
 
-API tests require a dedicated test target and are not included in `npm test`. Test and production private bundles need their own scoped identities. The original postgres administrator is reused; no extra SQL users are needed.
+API tests require an explicit test target and are not included in `npm test`. Use the [cloud API test command](docs/cloud-operations.md#tests-and-local-fallback) to select `skywater_test` with the supplied shared key. The original `postgres` administrator is reused; no extra SQL users are needed.
 
 ## Demo and explicit local development
 

@@ -2,6 +2,8 @@
 
 Start the backend first. Requires Python 3.10+.
 
+This CLI creates native/demo traces through the write API, which still uses JSON trace objects. Bridge captures use the separate [SQL metadata and CSV workflow](cloud-operations.md#bridge-ingestion).
+
 ```sh
 python3 scripts/demo_data.py pump --serial DEMO-001 --chemical NEG
 # Replace 1 with the returned pump ID.

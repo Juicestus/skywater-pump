@@ -2,7 +2,7 @@ import { publicPump, publicDispense } from './public-fields.js';
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
+import { dispenseTraceObjects, dispenseTraces, dispenses, pumps } from '../db/schema.js';
 import type { TraceObjectStore } from '../storage/trace-objects.js';
 import { readTracePage } from '../db/traces.js';
 import { allowedQuery, BadRequest, cycleNumber, page, pagination, positiveId, queryBoolean, queryText, timeRange, traceWindow } from './validation.js';
@@ -108,6 +108,10 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     const id = positiveId(req.params.dispenseId, 'dispenseId');
     const dispense = await db.query.dispenses.findFirst({ where: eq(dispenses.id, id) });
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
+    if (dispense.traceObjectUri) {
+      const [object] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, id));
+      if (!object) { res.status(503).json({ message: 'Trace normalization pending or failed; run bridge reconciliation', traceStatus: 'pending' }); return; }
+    }
     const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
       .orderBy(asc(dispenseTraces.channelKey));
     res.json({ ...publicDispense(dispense), traces });
@@ -116,8 +120,12 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
   router.get('/dispenses/:dispenseId/traces', async (req, res) => {
     allowedQuery(req.query, []);
     const id = positiveId(req.params.dispenseId, 'dispenseId');
-    const [dispense] = await db.select({ id: dispenses.id }).from(dispenses).where(eq(dispenses.id, id)).limit(1);
+    const [dispense] = await db.select({ id: dispenses.id, traceObjectUri: dispenses.traceObjectUri }).from(dispenses).where(eq(dispenses.id, id)).limit(1);
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
+    if (dispense.traceObjectUri) {
+      const [object] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, id));
+      if (!object) { res.status(503).json({ message: 'Trace normalization pending or failed; run bridge reconciliation', traceStatus: 'pending' }); return; }
+    }
     const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
       .orderBy(asc(dispenseTraces.channelKey));
     res.json({ items: traces });

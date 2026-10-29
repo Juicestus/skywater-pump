@@ -36,13 +36,15 @@ Verification: 18 server unit tests and TypeScript build pass. GCS tests exercise
 
 Suggested subject: `Import bridge captures and normalize waveform traces`
 
-- [ ] Add a bridge CSV adapter using JSON identity metadata; preserve every supported channel's units, exact decimal values, blank samples, and negative pre-trigger timestamps.
-- [ ] Validate the JSON/CSV agreement and sample boundaries, including the pinned 2,145-sample fixture and additional captures with different lengths or incomplete headers.
-- [ ] Add an explicit ingestion command/service function for local bundles and configured GCS sources; archive raw JSON/CSV and return useful ingestion results.
-- [ ] Resolve/upsert pumps by serial number using observation time, preserve dispense identity and collection time, and publish normalized objects plus trace metadata transactionally without dangling references.
-- [ ] Make identical retries and concurrent imports idempotent; report different contents for an existing materialized capture as a conflict and preserve all existing saved reference objects.
-- [ ] Provide reconciliation for direct bridge SQL/GCS uploads that lack normalized traces; document the required normalization step and make pending/failed trace behavior explicit through the existing API.
+- [x] Add a bridge CSV adapter using JSON identity metadata; preserve every supported channel's units, exact decimal values, blank samples, and negative pre-trigger timestamps.
+- [x] Validate the JSON/CSV agreement and sample boundaries, including the pinned 2,145-sample fixture and additional captures with different lengths or incomplete headers.
+- [x] Add an explicit ingestion command/service function for local bundles and configured GCS sources; archive raw JSON/CSV and return useful ingestion results.
+- [x] Resolve/upsert pumps by serial number using observation time, preserve dispense identity and collection time, and publish normalized objects plus trace metadata transactionally without dangling references.
+- [x] Make identical retries and concurrent imports idempotent; report different contents for an existing materialized capture as a conflict and preserve all existing saved reference objects.
+- [x] Provide reconciliation for direct bridge SQL/GCS uploads that lack normalized traces; document the required normalization step and make pending/failed trace behavior explicit through the existing API.
 - [ ] Exercise ingestion through the read/reference APIs, covering nulls, blank channels, diagnostics, invalid paths, rollback/retry, counter resets, conflicts, and stable reference snapshots.
+
+Verification: 22 server unit tests and build pass, including three pinned captures, a short incomplete-header capture, decimal/null/code validation, JSON/CSV disagreements and symlink/path escapes. Added the bridge API integration suite; it will run against the guarded Cloud SQL test target in the final verification group.
 
 ## Commit 4 — Connect to Cloud SQL in code and configure access
 

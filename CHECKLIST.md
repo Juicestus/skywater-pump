@@ -22,13 +22,15 @@ Verification: pinned all three source captures and manifest; metadata contract t
 
 Suggested subject: `Store immutable trace objects in GCS`
 
-- [ ] Add the GCS dependency and shared validated environment configuration, including database connection mode/settings, credential-file path, store selection, bucket, and prefix; keep example secrets as placeholders.
-- [ ] Implement a GCS `TraceObjectStore` using the existing canonical JSON encoding, SHA-256 references, conditional creation, duplicate verification, and read integrity checks.
-- [ ] Keep logical keys as `traces/<sha256>.json`; apply environment/run prefixes in the adapter and preserve compatibility with dispense and saved-reference constraints.
-- [ ] Add one store factory and wire it into API startup, trace helpers, migrations, legacy externalization, import scripts, and checks; cloud errors must never silently select local storage.
-- [ ] Support private raw-capture uploads and bounded object reads within the selected environment, using immutable capture identities and rejecting path/prefix escapes.
-- [ ] Load private-file credentials before client creation, resolve key paths against the server directory, add the private key directory to ignore rules, and keep secrets out of frontend bundles/logs; retain explicit local test storage.
-- [ ] Test local/GCS serialization parity, duplicate and concurrent writes, missing/corrupt objects, denied access, and prefix isolation without requiring cloud access for unit tests.
+- [x] Add the GCS dependency and shared validated environment configuration, including database connection mode/settings, credential-file path, store selection, bucket, and prefix; keep example secrets as placeholders.
+- [x] Implement a GCS `TraceObjectStore` using the existing canonical JSON encoding, SHA-256 references, conditional creation, duplicate verification, and read integrity checks.
+- [x] Keep logical keys as `traces/<sha256>.json`; apply environment/run prefixes in the adapter and preserve compatibility with dispense and saved-reference constraints.
+- [x] Add one store factory and wire it into API startup, trace helpers, migrations, legacy externalization, import scripts, and checks; cloud errors must never silently select local storage.
+- [x] Support private raw-capture uploads and bounded object reads within the selected environment, using immutable capture identities and rejecting path/prefix escapes.
+- [x] Load private-file credentials before client creation, resolve key paths against the server directory, add the private key directory to ignore rules, and keep secrets out of frontend bundles/logs; retain explicit local test storage.
+- [x] Test local/GCS serialization parity, duplicate and concurrent writes, missing/corrupt objects, denied access, and prefix isolation without requiring cloud access for unit tests.
+
+Verification: 18 server unit tests and TypeScript build pass. GCS tests exercise the actual adapter against an injected Google client, including 412 races, 403/404 propagation, bounded reads, corruption and canonical local parity. Live SQL preflight connects as postgres to skywater_dev. The supplied dev identity can list all three GCS prefixes; folder isolation is not yet verified and requires investigation.
 
 ## Commit 3 — Ingest bridge bundles into chart-ready records
 

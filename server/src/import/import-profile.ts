@@ -1,12 +1,13 @@
+import { createTraceObjectStore } from '../storage/object-store.js';
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { sampleProfileExports, dispenseTraceObjects, dispenses, pumps } from '../db/schema.js';
 import { insertNativeTraces } from '../db/traces.js';
-import { LocalTraceObjectStore, type TraceObjectStore } from '../storage/trace-objects.js';
+import { type TraceObjectStore } from '../storage/trace-objects.js';
 import { parseProfileCsv } from './profile-csv.js';
 
 // Development sample import. Bridge collection will have its own ingestion logic.
-export async function importProfile(db: Database, bytes: Uint8Array, sourceFilename: string, store: TraceObjectStore = new LocalTraceObjectStore()) {
+export async function importProfile(db: Database, bytes: Uint8Array, sourceFilename: string, store: TraceObjectStore = createTraceObjectStore()) {
   const profile = parseProfileCsv(bytes, sourceFilename);
   return db.transaction(async (tx) => {
     // Historical imports must not overwrite a pump's current installation details.

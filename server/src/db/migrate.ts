@@ -1,10 +1,11 @@
+import { createTraceObjectStore } from '../storage/object-store.js';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
 import { dispenseTraceObjects, dispenseTraces } from './schema.js';
 import type { NativeTraceSeries } from './trace-format.js';
-import { LocalTraceObjectStore, type TraceObjectStore } from '../storage/trace-objects.js';
+import { type TraceObjectStore } from '../storage/trace-objects.js';
 
 // SQL adds the reference table first. External data migration is resumable: failures
 // retain all old samples and references roll back; published immutable objects are safe to reuse.
@@ -58,7 +59,7 @@ export async function externalizeLegacyTraces(db: Database, store: TraceObjectSt
   });
 }
 
-export async function migrateDatabase(db: Database, store: TraceObjectStore = new LocalTraceObjectStore()) {
+export async function migrateDatabase(db: Database, store: TraceObjectStore = createTraceObjectStore()) {
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)) });
   await externalizeLegacyTraces(db, store);
 }

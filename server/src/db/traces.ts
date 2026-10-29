@@ -1,8 +1,9 @@
+import { createTraceObjectStore } from '../storage/object-store.js';
 import { eq } from 'drizzle-orm';
 import type { Database } from './client.js';
 import { dispenseTraceObjects, dispenseTraces, dispenses } from './schema.js';
 import { compareDecimals, sampleOffset, type NativeTraceSeries } from './trace-format.js';
-import { LocalTraceObjectStore, type TraceObjectStore } from '../storage/trace-objects.js';
+import { type TraceObjectStore } from '../storage/trace-objects.js';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -25,12 +26,12 @@ export async function insertNativeTraces(tx: Transaction, dispenseId: number, ch
   }))).returning();
 }
 
-export function saveNativeTraces(db: Database, dispenseId: number, channels: NativeTraceSeries[], store: TraceObjectStore = new LocalTraceObjectStore()) {
+export function saveNativeTraces(db: Database, dispenseId: number, channels: NativeTraceSeries[], store: TraceObjectStore = createTraceObjectStore()) {
   return db.transaction((tx) => insertNativeTraces(tx, dispenseId, channels, store));
 }
 
 export async function readTracePage(db: Database, trace: typeof dispenseTraces.$inferSelect, startIndex: number, limit: number,
-  store: TraceObjectStore = new LocalTraceObjectStore()) {
+  store: TraceObjectStore = createTraceObjectStore()) {
   const [reference] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, trace.dispenseId));
   if (!reference) throw new Error('Missing trace object reference');
   const document = await store.get(reference);

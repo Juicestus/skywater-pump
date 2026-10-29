@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test test/profile-csv.test.ts test/trace-format.test.ts test/trace-objects.test.ts test/bridge-metadata.test.ts",
+    "test": "tsx --test test/profile-csv.test.ts test/trace-format.test.ts test/trace-objects.test.ts test/bridge-metadata.test.ts test/config.test.ts test/gcs-store.test.ts",
     "test:api": "tsx --test --test-concurrency=1 test/write-api.test.ts test/read-api.test.ts test/reference-api.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
@@ -25,11 +25,14 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@google-cloud/cloud-sql-connector": "^1.12.1",
+    "@google-cloud/storage": "^8.4.0",
     "cors": "^2.8.6",
     "csv-parse": "^7.0.3",
     "dotenv": "^18.0.4",
     "drizzle-orm": "^0.45.3",
     "express": "^5.2.1",
+    "google-auth-library": "^11.3.2",
     "pg": "^8.23.1"
   }
 }

@@ -26,7 +26,7 @@ export function validateTraceDocument(value: unknown): asserts value is TraceDoc
   }
 }
 
-function encode(document: TraceDocument) {
+export function encodeTrace(document: TraceDocument) {
   validateTraceDocument(document);
   // Only domain fields are serialized; caller IDs/source headers cannot leak into objects.
   const channels = [...document.channels].sort((a, b) => a.channelKey.localeCompare(b.channelKey)).map((c) => ({
@@ -38,23 +38,27 @@ function encode(document: TraceDocument) {
   return Buffer.from(JSON.stringify({ version: 1, channels }));
 }
 
-function digest(bytes: Uint8Array) { return createHash('sha256').update(bytes).digest('hex'); }
+export function digest(bytes: Uint8Array) { return createHash('sha256').update(bytes).digest('hex'); }
+
+export function validateReference(reference: TraceObjectReference) {
+    if (reference.formatVersion !== 1 || !/^[a-f0-9]{64}$/.test(reference.sha256)
+      || reference.objectKey !== `traces/${reference.sha256}.json`
+      || !Number.isSafeInteger(reference.byteLength) || reference.byteLength <= 0) {
+      throw new Error('Invalid trace object reference');
+    }
+}
 
 export class LocalTraceObjectStore implements TraceObjectStore {
   readonly directory: string;
   constructor(directory = traceObjectDirectory()) { this.directory = resolve(directory); }
 
   private path(reference: TraceObjectReference) {
-    if (reference.formatVersion !== 1 || !/^[a-f0-9]{64}$/.test(reference.sha256)
-      || reference.objectKey !== `traces/${reference.sha256}.json`
-      || !Number.isSafeInteger(reference.byteLength) || reference.byteLength <= 0) {
-      throw new Error('Invalid trace object reference');
-    }
+    validateReference(reference);
     return join(this.directory, reference.objectKey);
   }
 
   async put(document: TraceDocument): Promise<TraceObjectReference> {
-    const bytes = encode(document);
+    const bytes = encodeTrace(document);
     const sha256 = digest(bytes);
     const reference = { objectKey: `traces/${sha256}.json`, sha256, byteLength: bytes.length, formatVersion: 1 };
     const destination = this.path(reference);

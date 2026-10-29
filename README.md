@@ -37,7 +37,6 @@ Run `npm run dev -w client` and open [demo mode](http://localhost:5173/?demo=1) 
 
 - [Recreate the Google Cloud setup](docs/cloud-setup.md)
 - [Cloud startup, access, ingestion, reconciliation and rollback](docs/cloud-operations.md)
-- [Bridge field mapping](docs/database/bridge-mapping.md)
 - [Demo data](docs/demo-data.md)
 - [Comparison references](docs/parallel-reference-system-notes/README.md)
 - [Data model and ERD](docs/database/README.md)

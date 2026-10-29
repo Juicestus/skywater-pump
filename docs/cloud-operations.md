@@ -39,7 +39,7 @@ For production, use its private bundle and `APP_ENV=prod`, `DB_NAME=skywater_pro
 
 ## Bridge ingestion
 
-Use [the complete field mapping](database/bridge-mapping.md). Example using the pinned fixture:
+Example using the pinned fixture:
 
 ```sh
 ENV_FILE=secrets/dev.env npm run bridge:import -- server/test/fixtures/bridge-8122fd5 ML08333/74645/dispense.json

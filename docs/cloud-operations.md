@@ -77,6 +77,8 @@ Concurrent retries with identical dispense JSON and CSV return the same pump/dis
 
 For direct SQL/GCS writers, upload the complete CSV and insert the corresponding SQL metadata with the same identity rules. Set `trace_object_uri` to the full CSV URI within the configured environment. Companion JSON files and reconciliation are not needed. Do not set generated IDs for new rows or write reference objects yourself. Use a new URI for a changed capture.
 
+The CSV can start directly with the `Time(sec)` and channel-name row, followed by samples. This waveform-only layout uses `sample_interval_ms` from SQL; sample counts, timing, phase indexes and channel values are still validated against the stored metadata. The original export layout with metadata followed by `END OF HEADER` is also supported, and its header fields are checked against the supplied metadata.
+
 Direct writers can target `ON CONFLICT (pump_id, cycle_number)` or `ON CONFLICT ON CONSTRAINT dispense_pump_cycle_key`. Use `DO NOTHING` to preserve an existing capture on retries; changing metadata or replacing its CSV requires an explicit update. The write API returns HTTP 409 for a second insert of the same pump/cycle, even if its trigger time differs. Different pumps may use the same cycle number.
 
 Pump and dispense measurement columns use the names from the bridge JSON, including `reference_ready_pressure_psi`. The dispense's `serial_number` is a lookup key: resolve it against `pump.serial_number` and write the resulting `pump_id` on `dispense`. Omit null generated `pump_id`/`dispense_id` values and `pump.created_at` on inserts so PostgreSQL supplies them; retain the bridge's `dispense.recorded_at` collection time.

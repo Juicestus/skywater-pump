@@ -15,11 +15,14 @@ const dispense = json('ML08333/74645/dispense.json');
 const bytes = readFileSync(new URL('ML08333/74645/trace.csv', root));
 const metadata = () => parseBridgeMetadata(pump, dispense);
 
-test('three pinned bridge captures preserve exact values, units and pre-trigger timing', () => {
+test('both CSV layouts preserve exact values, units and pre-trigger timing for three captures', () => {
   const counts = new Set();
   for (const cycle of [74643, 74644, 74645]) {
     const d = json(`ML08333/${cycle}/dispense.json`);
-    const traces = parseBridgeCsv(readFileSync(new URL(`ML08333/${cycle}/trace.csv`, root)), parseBridgeMetadata(pump, d));
+    const csv = readFileSync(new URL(`ML08333/${cycle}/trace.csv`, root));
+    const traces = parseBridgeCsv(csv, parseBridgeMetadata(pump, d));
+    const waveformOnly = csv.subarray(csv.indexOf('"Time(sec)"'));
+    assert.deepEqual(parseBridgeCsv(waveformOnly, parseBridgeMetadata(pump, d)), traces);
     assert.equal(traces.length, 10);
     assert.equal(traces[0].values.length, d.sample_count);
     counts.add(d.sample_count);
@@ -44,6 +47,33 @@ test('short captures without optional headers retain null versus zero and exact 
   const traces = parseBridgeCsv(csv, parseBridgeMetadata(pump, d));
   assert.deepEqual(traces[0].values, ['1.0000000000000000001', '0', null]);
   assert.deepEqual(traces[1].values, [null, null, null]);
+  const waveformOnly = Buffer.from('\uFEFF' + csv.toString().replace('END OF HEADER\n', '').replaceAll('\n', '\r\n'));
+  assert.deepEqual(parseBridgeCsv(waveformOnly, parseBridgeMetadata(pump, d)), traces);
+});
+
+test('waveform-only CSVs still validate SQL metadata, timing and channel values', () => {
+  const csv = bytes.subarray(bytes.indexOf('"Time(sec)"'));
+  for (const [changes, message] of [
+    [{ sample_count: 2144 }, /sample count/],
+    [{ sample_interval_ms: 10 }, /timing/],
+    [{ sample_interval_ms: null }, /positive sample interval/],
+    [{ start_of_cycle_sample: 398 }, /Trigger sample/],
+    [{ blank_traces: [0] }, /blank_traces/],
+  ] as const) assert.throws(() => parseBridgeCsv(csv, parseBridgeMetadata(pump, { ...dispense, ...changes })), message);
+  for (const [before, after] of [
+    ['-1.990,', '-1.989,'], ['19,0,0,0.000', '19,0.1,0,0.000'],
+    ['-1.995,1.99', '-1.995,NaN'], ['Fill Pressure (psi)', 'Unmapped channel'],
+    ['Fill Pressure (psi)', 'Dispense Pressure (psi)'],
+  ]) assert.throws(() => parseBridgeCsv(Buffer.from(csv.toString().replace(before, after)), metadata()));
+  const withoutCount = parseBridgeMetadata(pump, { ...dispense, sample_count: null });
+  assert.equal(parseBridgeCsv(csv, withoutCount)[0].values.length, 2145);
+  assert.equal(withoutCount.dispense.sampleCount, 2145);
+});
+
+test('metadata preambles still require END OF HEADER and waveform rows cannot hide another table', () => {
+  assert.throws(() => parseBridgeCsv(Buffer.from(bytes.toString().replace('"END OF HEADER"\n', '')), metadata()), /Missing END OF HEADER/);
+  const csv = Buffer.from('Time(sec),Dispense Pressure (psi)\ninvalid,1\n' + bytes.toString());
+  assert.throws(() => parseBridgeCsv(csv, metadata()));
 });
 
 test('identity, timing, counts, phase indexes, blank declarations and integer channels are checked', () => {

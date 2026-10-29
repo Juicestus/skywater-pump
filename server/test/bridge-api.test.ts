@@ -151,15 +151,21 @@ test('CSV bridge ingestion, safe retries, exact API samples and immutable saved 
   assert.equal(count.count, 2);
   assert.equal((await ingestBridge(db, retryBundle, store)).status, 'imported');
 
-  // Direct SQL/GCS ingestion needs only metadata and a CSV, with no companion JSON.
+  // Direct SQL/GCS ingestion needs only SQL metadata and a waveform-only CSV.
   const directBundle = capture(74648, '2026-10-26T12:23:21Z');
-  const directCsv = directBundle.traceCsv;
+  const directCsv = directBundle.traceCsv.subarray(directBundle.traceCsv.indexOf('"Time(sec)"'));
   const metadata = parseBridgeMetadata(JSON.parse(directBundle.pumpJson.toString()), JSON.parse(directBundle.dispenseJson.toString()));
   const directObject = await store.putRaw(`raw/direct-${randomUUID()}/trace.csv`, directCsv);
   const [direct] = await db.insert(dispenses).values({ ...metadata.dispense, pumpId, traceObjectUri: directObject.uri }).returning();
   assert.equal((await request(`/dispenses/${direct.id}`)).traces.length, 10);
   assert.deepEqual((await request(`/dispenses/${direct.id}/traces/dispense_pressure/samples?limit=2`)).values, ['1.99', '1.99']);
   assert.equal((await ingestBridge(db, directBundle, csvOnlyStore)).status, 'duplicate');
+  assert.equal((await ingestBridge(db, { ...directBundle, traceCsv: directCsv }, csvOnlyStore)).status, 'duplicate');
+  const directReference = await request('/reference-profiles', { name: serial + '-waveform-only', chemical: 'FL955', dispenseId: direct.id });
+  referenceIds.push(directReference.id);
+  const directPage = await request(`/reference-profiles/${directReference.id}/versions/${directReference.latestVersion.id}/traces/dispense_pressure/samples?limit=2`);
+  assert.deepEqual(directPage.values, ['1.99', '1.99']);
+  assert.deepEqual(directPage.offsetsMs, ['-1995', '-1990']);
   assert.deepEqual((await db.select().from(dispenses).where(eq(dispenses.id, direct.id)))[0], direct);
   await assert.rejects(ingestBridge(db, { ...directBundle, traceCsv: Buffer.from(directCsv.toString().replace('-1.995,1.99', '-1.995,2.99')) }, csvOnlyStore), CaptureConflict);
   await assert.rejects(ingestBridge(db, capture(74648, '2026-10-27T12:23:21Z'), csvOnlyStore), CaptureConflict);

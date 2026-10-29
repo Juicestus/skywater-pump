@@ -11,15 +11,15 @@ const json = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf
 const metadata = parseBridgeMetadata(json('ML08333/pump.json'), json('ML08333/74645/dispense.json'));
 const dispense = { ...metadata.dispense, id: 123, pumpId: 12, traceObjectUri: 'gs://bucket/dev/trace.csv' } as Dispense;
 const bytes = readFileSync(new URL('ML08333/74645/trace.csv', root));
-function setup() {
+function setup(csv = bytes) {
   let reads = 0;
   let fail = false;
-  const store = { readRaw: async () => { reads++; if (fail) throw Error('missing'); return bytes; },
+  const store = { readRaw: async () => { reads++; if (fail) throw Error('missing'); return csv; },
     put: async () => { throw Error('Read must not write objects'); }, get: async () => { throw Error('Read must not need processed objects'); } } as unknown as CaptureObjectStore;
   return { store, reads: () => reads, fail: (value: boolean) => { fail = value; } };
 }
-test('SQL metadata plus CSV serves exact samples without JSON companions or storage writes', async () => {
-  const s = setup();
+test('SQL metadata plus waveform-only CSV serves exact samples without JSON companions or storage writes', async () => {
+  const s = setup(bytes.subarray(bytes.indexOf('"Time(sec)"')));
   const db = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => [{ dispense, pump: { serialNumber: 'ML08333' } }] }) }) }) };
   const capture = (await readDispenseCapture(db as never, s.store, 123))!;
   assert.equal(capture.traces.length, 10);

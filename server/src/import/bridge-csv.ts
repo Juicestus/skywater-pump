@@ -7,35 +7,41 @@ type Metadata = Pick<ReturnType<typeof parseBridgeMetadata>, 'pump' | 'dispense'
 export function parseBridgeCsv(bytes: Uint8Array, metadata: Metadata): NativeTraceSeries[] {
   const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const rows: string[][] = parse(csv, { bom: true, relax_column_count: true, skip_empty_lines: true });
-  const marker = rows.findIndex((row) => row[0] === 'END OF HEADER');
-  if (marker < 0) throw new Error('Missing END OF HEADER marker');
+  let columnsIndex = 0;
   const header = new Map<string, string[]>();
-  for (const [key, ...values] of rows.slice(0, marker)) {
-    if (header.has(key)) throw new Error(`Duplicate CSV header: ${key}`);
-    header.set(key, values);
+  // Direct uploads can contain just the waveform table; SQL supplies its metadata.
+  // A metadata preamble still needs its separator so malformed exports are rejected.
+  if (rows[0]?.[0] !== 'Time(sec)') {
+    const marker = rows.findIndex((row) => row[0] === 'END OF HEADER');
+    if (marker < 0) throw new Error('Missing END OF HEADER marker');
+    columnsIndex = marker + 1;
+    for (const [key, ...values] of rows.slice(0, marker)) {
+      if (header.has(key)) throw new Error(`Duplicate CSV header: ${key}`);
+      header.set(key, values);
+    }
   }
   const field = (key: string, index = 0) => header.get(key)?.[index]?.trim() || undefined;
   const d = metadata.dispense;
   function agree(key: string, expected: number | string | null | undefined, index = 0) {
     const value = field(key, index);
-    if (value !== undefined && expected != null && compareDecimals(value, String(expected)) !== 0) throw new Error(`CSV and JSON disagree: ${key}`);
+    if (value !== undefined && expected != null && compareDecimals(value, String(expected)) !== 0) throw new Error(`CSV and metadata disagree: ${key}`);
   }
   agree('CYCLENUM', d.cycleNumber);
   agree('SAMPLEINTERVAL_MS', d.sampleIntervalMs);
   agree('SAMPLES', d.sampleCount);
   agree('TIMESTAMP', d.triggeredAt.getTime() / 1000, 1);
   const timestamp = field('TIMESTAMP');
-  if (timestamp && new Date(timestamp).getTime() !== d.triggeredAt.getTime()) throw new Error('CSV and JSON disagree: TIMESTAMP');
+  if (timestamp && new Date(timestamp).getTime() !== d.triggeredAt.getTime()) throw new Error('CSV and metadata disagree: TIMESTAMP');
   const serial = field('SYSTEMSERIALNUMBER');
-  if (serial && serial !== metadata.pump.serialNumber) throw new Error('CSV and JSON disagree: serial_number');
+  if (serial && serial !== metadata.pump.serialNumber) throw new Error('CSV and metadata disagree: serial_number');
   if (d.profileType != null && d.encoding != null) agree('TYPE_ENCODING', d.profileType * 256 + d.encoding);
-  const columns = rows[marker + 1]?.slice();
+  const columns = rows[columnsIndex]?.slice();
   if (!columns || columns[0] !== 'Time(sec)') throw new Error('Expected Time(sec) column');
   while (columns.at(-1) === '') columns.pop();
   if (columns.length < 2 || new Set(columns).size !== columns.length) throw new Error('Missing or duplicate trace channels');
-  const samples = rows.slice(marker + 2);
+  const samples = rows.slice(columnsIndex + 1);
   if (!samples.length || samples.length > 1_000_000) throw new Error('Trace sample count outside supported bounds');
-  if (d.sampleCount != null && d.sampleCount !== samples.length) throw new Error('CSV sample count disagrees with JSON');
+  if (d.sampleCount != null && d.sampleCount !== samples.length) throw new Error('CSV sample count disagrees with metadata');
   agree('SAMPLES', samples.length);
   d.sampleCount ??= samples.length;
   const interval = d.sampleIntervalMs ?? Number(field('SAMPLEINTERVAL_MS'));

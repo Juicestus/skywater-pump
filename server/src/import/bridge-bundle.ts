@@ -40,7 +40,7 @@ export async function readGcsBundle(store: CaptureObjectStore, root: string, dis
 }
 export async function readArchivedBundle(store: CaptureObjectStore, traceUri: string): Promise<BridgeBundle> {
   const base = traceUri.split('#')[0];
-  if (!base.endsWith('/trace.csv')) throw new Error('Reconciliation expects an archived bundle ending in /trace.csv');
+  if (!base.endsWith('/trace.csv')) throw new Error('Expected an archived bundle ending in /trace.csv');
   const root = base.slice(0, -'trace.csv'.length);
   return { pumpJson: await store.readRaw(root + 'pump.json', 1024 * 1024),
     dispenseJson: await store.readRaw(root + 'dispense.json', 1024 * 1024), traceCsv: await store.readRaw(traceUri) };

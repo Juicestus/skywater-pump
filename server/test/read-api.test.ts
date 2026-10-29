@@ -47,6 +47,7 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
   ]).returning();
   let objectReads = 0;
   server = createApp(db, 'http://localhost', {
+    putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
     put: store.put.bind(store),
     get: async (reference) => { objectReads += 1; return store.get(reference); },
   }).listen(0, '127.0.0.1');

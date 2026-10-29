@@ -1,0 +1,1 @@
+ALTER TABLE "dispense" RENAME COLUMN "ref_ready_pressure_psi" TO "reference_ready_pressure_psi";

@@ -1,10 +1,10 @@
-import { readCsvDocument } from '../db/csv-traces.js';
+import { readDispenseCapture } from '../db/trace-reader.js';
 import { Router } from 'express';
 import { and, desc, eq, ilike, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenseTraceObjects, dispenses, pumps, referenceProfiles, referenceVersions } from '../db/schema.js';
+import { referenceProfiles, referenceVersions } from '../db/schema.js';
 import { sampleOffset, type NativeTraceSeries } from '../db/trace-format.js';
-import type { TraceObjectStore } from '../storage/trace-objects.js';
+import type { CaptureObjectStore } from '../storage/object-store.js';
 import type { ReferenceChannel, ReferenceSource } from '../../../shared/src/references.js';
 import { allowedQuery, BadRequest, page, pagination, positiveId, queryText, traceWindow } from './validation.js';
 import { objectBody } from './write-fields.js';
@@ -32,7 +32,7 @@ function channelMetadata(channels: NativeTraceSeries[]): ReferenceChannel[] {
   }));
 }
 
-export function createReferenceRouter(db: Database, store: TraceObjectStore) {
+export function createReferenceRouter(db: Database, store: CaptureObjectStore) {
   const router = Router();
 
   // Retain the immutable object and source facts without changing pump history.
@@ -40,15 +40,12 @@ export function createReferenceRouter(db: Database, store: TraceObjectStore) {
     const notes = queryText(body.notes, 'notes', 2000) ?? null;
     if (typeof body.dispenseId !== 'number') throw new BadRequest('dispenseId must be a positive integer');
     const id = positiveId(String(body.dispenseId), 'dispenseId');
-    const [row] = await db.select({ dispense: dispenses, pump: pumps, object: dispenseTraceObjects })
-      .from(dispenses).innerJoin(pumps, eq(pumps.id, dispenses.pumpId))
-      .leftJoin(dispenseTraceObjects, eq(dispenseTraceObjects.dispenseId, dispenses.id)).where(eq(dispenses.id, id));
-    if (!row) throw new MissingReference('Dispense not found');
-    const { dispense, pump } = row;
-    if (!row.object && !dispense.traceObjectUri) throw new BadRequest('This dispense has no stored traces');
-    const document = row.object ? await store.get(row.object) : await readCsvDocument(store, dispense, pump.serialNumber);
+    const capture = await readDispenseCapture(db, store, id);
+    if (!capture) throw new MissingReference('Dispense not found');
+    const { dispense, pump, document } = capture;
+    if (!document) throw new BadRequest('This dispense has no stored traces');
     // Explicitly saved references retain immutable samples even if the source CSV changes.
-    const object = row.object ?? await store.put(document);
+    const object = await store.put(document);
     const source: ReferenceSource = {
       kind: 'dispense', dispenseId: id, pumpSerial: pump.serialNumber, pumpName: pump.pumpName,
       chemical: pump.resistName ?? pump.fluidName ?? 'Unknown', cycleNumber: dispense.cycleNumber,
@@ -57,7 +54,7 @@ export function createReferenceRouter(db: Database, store: TraceObjectStore) {
       flowMatchPct: dispense.flowMatchPct,
     };
     return { notes, source, sourceDispenseId: id, channels: channelMetadata(document.channels),
-      objectKey: object!.objectKey, sha256: object!.sha256, byteLength: object!.byteLength, formatVersion: object!.formatVersion };
+      objectKey: object.objectKey, sha256: object.sha256, byteLength: object.byteLength, formatVersion: object.formatVersion };
   }
 
   function profileQuery() {

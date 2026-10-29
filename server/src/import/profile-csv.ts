@@ -35,7 +35,7 @@ function epoch(value: string | undefined, label: string, required = false): Date
 }
 
 export const summaryFields = {
-  'READY - READY PRESSURE_PSI': ['readyPressurePsi', 'refReadyPressurePsi'],
+  'READY - READY PRESSURE_PSI': ['readyPressurePsi', 'referenceReadyPressurePsi'],
   'READY - READY CORRECTION VOLUME_ML': ['readyCorrectionMl', 'refReadyCorrectionMl'],
   'DISPENSE - PRESSURE PROFILE COMPARE_%': ['pressureMatchPct', 'refPressureMatchPct'],
   'DISPENSE - FLOW PROFILE COMPARE_%': ['flowMatchPct', 'refFlowMatchPct'],

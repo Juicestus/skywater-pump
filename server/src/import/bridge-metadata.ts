@@ -3,11 +3,11 @@ import { pumps, dispenses, type NewPump, type NewDispense } from '../db/schema.j
 import { objectBody, writeFields } from '../api/write-fields.js';
 import { timestamp } from '../api/validation.js';
 
-// Every bridge field has a SQL column except the identity/alias fields handled below.
+// Bridge field names match SQL columns; dispense serial_number resolves through its pump.
 export const pumpSourceFields = Object.fromEntries(Object.entries(getTableColumns(pumps)).map(([key, column]) => [column.name, key]));
 export const dispenseSourceFields = {
   ...Object.fromEntries(Object.entries(getTableColumns(dispenses)).map(([key, column]) => [column.name, key])),
-  serial_number: 'serialNumber', reference_ready_pressure_psi: 'refReadyPressurePsi',
+  serial_number: 'serialNumber',
 };
 
 function translate(value: unknown, mapping: Record<string, string>) {

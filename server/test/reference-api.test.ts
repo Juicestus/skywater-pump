@@ -52,6 +52,7 @@ test('portal references preserve original pump facts, immutable versions, and fu
   await saveNativeTraces(db, history[1].id, [{ channelKey: 'dispense_position', unit: 'ml', valueKind: 'measurement', startOffsetMs: '-5', sampleIntervalMs: '5', values: ['0.5', '0.6250'] }], store);
   let objectReads = 0;
   server = createApp(db, 'http://localhost', {
+    putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
     put: store.put.bind(store), get: async (reference) => { objectReads += 1; return store.get(reference); },
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');

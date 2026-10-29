@@ -151,6 +151,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
 
   await t.test('trace storage failure rolls back the dispense', async () => {
     const broken = createApp(db, 'http://localhost', {
+      putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
       put: async () => { throw new Error('Simulated storage failure'); }, get: store.get.bind(store),
     }).listen(0, '127.0.0.1');
     await once(broken, 'listening');

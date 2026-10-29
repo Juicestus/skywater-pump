@@ -28,7 +28,8 @@ try {
   await migrate(connection.db, { migrationsFolder: temporary });
   const query = connection.pool.query.bind(connection.pool);
   pumpId = Number((await query("insert into pump(serial_number) values($1) returning pump_id", [`UPGRADE-${randomUUID()}`])).rows[0].pump_id);
-  const dispenseId = Number((await query("insert into dispense(pump_id,cycle_number,triggered_at) values($1,7,'2026-10-01T00:00:00Z') returning dispense_id", [pumpId])).rows[0].dispense_id);
+  const pressure = '2.1234567890123456789';
+  const dispenseId = Number((await query("insert into dispense(pump_id,cycle_number,triggered_at,ref_ready_pressure_psi) values($1,7,'2026-10-01T00:00:00Z',$2) returning dispense_id", [pumpId, pressure])).rows[0].dispense_id);
   const document = { version: 1 as const, channels: [{ channelKey: 'dispense_pressure', unit: 'psi', valueKind: 'measurement' as const, values: ['1.1234567890123456789', null, '0'], startOffsetMs: '-5', sampleIntervalMs: '5' }] };
   const reference = await store.put(document); objectKey = reference.objectKey;
   const traceId = Number((await query("insert into dispense_trace(dispense_id,channel_key,unit,value_kind,sample_count,start_offset_ms,sample_interval_ms) values($1,'dispense_pressure','psi','measurement',3,-5,5) returning trace_id", [dispenseId])).rows[0].trace_id);
@@ -41,11 +42,13 @@ try {
   assert.deepEqual((await query('select * from reference_version where reference_id=$1', [referenceId])).rows, before);
   const row = (await query('select sample_count,header_available,raw_bundle_sha256 from dispense where dispense_id=$1', [dispenseId])).rows[0];
   assert.deepEqual(row, { sample_count: null, header_available: null, raw_bundle_sha256: null });
+  assert.equal((await query('select reference_ready_pressure_psi from dispense where dispense_id=$1', [dispenseId])).rows[0].reference_ready_pressure_psi, pressure);
+  assert.equal((await query("select column_name from information_schema.columns where table_schema='public' and table_name='dispense' and column_name='ref_ready_pressure_psi'")).rows.length, 0);
   const object = (await query('select sha256 from dispense_trace_object where dispense_id=$1', [dispenseId])).rows[0];
   assert.equal(object.sha256, reference.sha256);
   assert.deepEqual(await store.get(reference), document);
   assert.equal((await query("select to_regclass('public.dispense_trace_chunk') as legacy")).rows[0].legacy, null);
-  console.log('PASS: empty baseline, additive upgrade, legacy externalization, exact samples and stable saved reference');
+  console.log('PASS: empty baseline, exact pressure preserved through column rename, legacy externalization, exact samples and stable saved reference');
 } finally {
   try {
     if (referenceId) { await connection.pool.query('delete from reference_version where reference_id=$1', [referenceId]); await connection.pool.query('delete from reference_profile where reference_id=$1', [referenceId]); }

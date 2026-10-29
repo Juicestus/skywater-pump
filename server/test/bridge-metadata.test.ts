@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { getTableColumns } from 'drizzle-orm';
 import { parseBridgeMetadata } from '../src/import/bridge-metadata.js';
 import { writeFields } from '../src/api/write-fields.js';
 import { pumps, dispenses } from '../src/db/schema.js';
@@ -20,9 +21,16 @@ test('all 20 pump and 37 dispense fields map without losing units, clocks or gen
   assert.equal(parsed.dispense.recordedAt?.toISOString(), dispense.recorded_at.replace('Z', '.000Z'));
   assert.equal(parsed.dispense.dispenseVolumeSetpointUl, '800');
   assert.equal(parsed.dispense.dispenseVolumeMeasuredMl, '0.812');
-  assert.equal(parsed.dispense.refReadyPressurePsi, '2');
+  assert.equal(parsed.dispense.referenceReadyPressurePsi, '2');
   assert.equal(parsed.dispense.recipeTitle, 'Default Recipe One');
   assert.equal(parsed.dispense.dispensedMotorVolumeMl, undefined);
+});
+
+test('bridge fields use their exact SQL column names except the dispense pump lookup', () => {
+  for (const [table, input, exceptions] of [[pumps, pump, []], [dispenses, dispense, ['serial_number']]] as const) {
+    const columns = new Set(Object.values(getTableColumns(table)).map((column) => column.name));
+    assert.deepEqual(Object.keys(input).filter((key) => !columns.has(key)), exceptions);
+  }
 });
 
 test('incomplete headers, diagnostics, serial disagreement with status and counter resets survive', () => {

@@ -136,7 +136,7 @@ export const dispenses = pgTable('dispense', {
   cycleDurationS: numeric('cycle_duration_s'),
   maxPressureTimeMs: numeric('max_pressure_time_ms'),
   miniPressureMatchPct: numeric('mini_pressure_match_pct'),
-  refReadyPressurePsi: numeric('ref_ready_pressure_psi'),
+  referenceReadyPressurePsi: numeric('reference_ready_pressure_psi'),
   refReadyCorrectionMl: numeric('ref_ready_correction_ml'),
   refPressureMatchPct: numeric('ref_pressure_match_pct'),
   refFlowMatchPct: numeric('ref_flow_match_pct'),
@@ -172,7 +172,8 @@ export const dispenses = pgTable('dispense', {
     .map((column) => check(`dispense_${column.name}_check`, sql`${column} not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)`)),
 ]);
 
-// Source-independent series. A null interval uses explicit per-sample offsets.
+// Legacy/native trace metadata. Bridge channels are read directly from the CSV.
+// A null interval uses explicit per-sample offsets.
 export const dispenseTraces = pgTable('dispense_trace', {
   id: id('trace_id'),
   dispenseId: bigint('dispense_id', { mode: 'number' }).notNull()
@@ -194,7 +195,8 @@ export const dispenseTraces = pgTable('dispense_trace', {
     (${table.sampleIntervalMs} > 0 and ${table.sampleIntervalMs} < 'Infinity'::numeric)`),
 ]);
 
-// One immutable object contains all channel samples for a dispense.
+// Compatibility references for JSON-only captures and native/demo writes.
+// Bridge imports use dispense.traceObjectUri instead.
 export const dispenseTraceObjects = pgTable('dispense_trace_object', {
   dispenseId: bigint('dispense_id', { mode: 'number' }).primaryKey()
     .references(() => dispenses.id, { onDelete: 'cascade' }),

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { parseBridgeMetadata } from '../src/import/bridge-metadata.js';
-import { readCsvDocument, csvCapture, csvSamplePage, CsvUnavailable } from '../src/db/csv-traces.js';
+import { readCsvDocument, loadCsvDocument, CsvUnavailable } from '../src/db/csv-traces.js';
+import { readDispenseCapture, readDispenseDocument, samplePage } from '../src/db/trace-reader.js';
 import type { Dispense } from '../src/db/schema.js';
 import type { CaptureObjectStore } from '../src/storage/object-store.js';
 const root = new URL('./fixtures/bridge-8122fd5/', import.meta.url);
@@ -19,16 +20,30 @@ function setup() {
 }
 test('SQL metadata plus CSV serves exact samples without JSON companions or storage writes', async () => {
   const s = setup();
-  const db = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => [{ dispense, serial: 'ML08333' }] }) }) }) };
-  const capture = (await csvCapture(db as never, s.store, 123))!;
+  const db = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => [{ dispense, pump: { serialNumber: 'ML08333' } }] }) }) }) };
+  const capture = (await readDispenseCapture(db as never, s.store, 123))!;
   assert.equal(capture.traces.length, 10);
-  const trace = capture.traces.find(t => t.channelKey === capture.document.channels[0].channelKey)!;
-  const page = csvSamplePage(capture, trace.channelKey, 0, 2)!;
+  const trace = capture.traces.find(t => t.channelKey === capture.document!.channels[0].channelKey)!;
+  const page = samplePage(capture, trace.channelKey, 0, 2)!;
   assert.deepEqual(page.values, ['1.99', '1.99']);
   assert.deepEqual(page.offsetsMs, ['-1995', '-1990']);
   assert.equal(page.nextStartIndex, 2);
-  assert.equal(csvSamplePage(capture, trace.channelKey, 2144, 1000)!.nextStartIndex, null);
-  assert.equal(csvSamplePage(capture, 'unknown_channel', 0, 2), undefined);
+  assert.equal(samplePage(capture, trace.channelKey, 2144, 1000)!.nextStartIndex, null);
+  assert.equal(samplePage(capture, 'unknown_channel', 0, 2), undefined);
+});
+test('CSV source selection never consults JSON, including when the CSV fails', async () => {
+  const s = setup();
+  const db = { select: () => { throw Error('CSV sources must not query legacy trace objects'); } };
+  assert.equal((await readDispenseDocument(db as never, s.store, dispense, 'ML08333'))!.channels.length, 10);
+  const missing = setup(); missing.fail(true);
+  await assert.rejects(readDispenseDocument(db as never, missing.store, dispense, 'ML08333'), CsvUnavailable);
+});
+test('import comparisons read current CSV bytes even when request data is cached', async () => {
+  const s = setup();
+  await readCsvDocument(s.store, dispense, 'ML08333');
+  s.fail(true);
+  await assert.rejects(loadCsvDocument(s.store, dispense, 'ML08333'), CsvUnavailable);
+  assert.equal(s.reads(), 2);
 });
 test('concurrent and repeated channel reads share cache; metadata and store changes invalidate', async () => {
   const s = setup();

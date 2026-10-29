@@ -1,6 +1,6 @@
 # Cloud storage and bridge ingestion specification
 
-Status: implemented on `gcpmig` with live Cloud SQL/GCS, migration and API verification. Remaining IAM isolation, bucket recovery visibility and browser acceptance checks are recorded in [docs/cloud-verification.md](docs/cloud-verification.md); do not treat them as passed.
+Status: implemented on `gcpmig` with live Cloud SQL/GCS, migration and API verification. Remaining IAM isolation, bucket recovery visibility and browser acceptance checks are recorded in [CHECKLIST.md](CHECKLIST.md); do not treat them as passed.
 Prepared: 2026-10-28. Implementation work is grouped in [CHECKLIST.md](CHECKLIST.md).
 
 ## 1. Outcome
@@ -227,11 +227,11 @@ Local SQL and GCS configuration must be recoverable for rollback. Stop writers d
 - Verify startup on a fresh machine/environment using only the environment's private files and npm dependencies, with no gcloud credentials or external proxy. Test relative/absolute key paths, missing/wrong-environment credentials, asynchronous database initialization, and connector cleanup.
 - Validate a complete bridge import through the current UI; after the UI branch is actually integrated, validate sidebar pump selection and refresh/URL restoration against the same read API. Do not claim compatibility solely from a conflict-free Git merge.
 
-## 10. Completion and handoff
+## 10. Completion
 
 The work is complete when a developer can start the portal using its private environment files without Docker, gcloud login, or a separately running proxy, ingest the pinned bridge bundle into development, view its exact traces, and create/read a stable saved reference; production is initialized without fixtures; tests use guarded test targets and scoped GCS access; and cloud setup/cutover instructions are reproducible. Document the shared administrator's SQL access accurately.
 
-Prepare a non-secret handoff for Justus containing project/region, instance connection name, database names, selected database username and its privilege scope, bucket and prefixes, service account identity, ingestion/normalization instructions, and tested connection examples. Deliver passwords or keys through the agreed private mechanism, separately from this documentation. Cloud SQL Client permission and effective database access must both be verified before claiming writer access is ready.
+Console infrastructure can be recreated using [the Google Cloud setup guide](docs/cloud-setup.md). Application migrations, imports, and runtime configuration are documented in [cloud operations](docs/cloud-operations.md).
 
 ## 11. Setup references
 

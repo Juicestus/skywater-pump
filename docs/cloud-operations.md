@@ -18,7 +18,7 @@ Database names must end in the selected `_dev`, `_prod` or `_test`. GCS prefixes
 
 The default key identity is `skywater-<APP_ENV>@skywater-pump.iam.gserviceaccount.com`. `GOOGLE_SERVICE_ACCOUNT` can explicitly name an existing identity for a selected operation; it does not grant permissions. The supplied key is `skywater-dev@skywater-pump.iam.gserviceaccount.com`. Selecting test or production with this shared key requires that explicit override, as shown below. Separate test/production keys have not been supplied.
 
-## Current infrastructure and rollout
+## Current infrastructure
 
 The existing project is `skywater-pump` (535097037193), region `us-central1`. The instance ID is `skywater-pump`, its connection name is `skywater-pump:us-central1:skywater-pump`, and its database engine is PostgreSQL. The SQL user is `postgres`; the bucket is `skywater-pump-pump-data`.
 
@@ -28,13 +28,11 @@ The existing project is `skywater-pump` (535097037193), region `us-central1`. Th
 | Production | `skywater_prod` | `gs://skywater-pump-pump-data/prod/` |
 | Test | `skywater_test` | `gs://skywater-pump-pump-data/test/` |
 
-On **2026-10-29**, code commit `3996b35` was pushed to `gcpmig`, and migration `0006_align_bridge_field_names` was applied to all three databases. Existing pump and dispense values were verified unchanged. Development had one pump and one dispense; production and test had none. SQL insert/update privileges were verified for `postgres` in each database. The restarted local API served the renamed field and all ten channels of the existing development capture; the frontend responded successfully. No public web-app hosting was configured as part of this rollout.
-
 For the bridge handoff, share `DB_PASSWORD` from private `server/secrets/dev.env` and the service-account key `server/secrets/skywater-dev.json` separately. Neither file belongs in Git. Reuse the existing SQL user; migrations create `postgres`-owned tables.
 
 ## Access verification and isolation
 
-The 2026-10-29 checks verified SQL connections to all three databases, GCS immutable create/read/hash/delete in development, and effective object create/get/list/update/delete permissions on the dev/prod managed folders and the bucket. The shared key also has access to the test folder. Its project and bucket IAM policy reads returned 403, so the exact assigned **Cloud SQL Client** and **Storage Object User** roles could not be independently confirmed. No IAM policy was changed.
+Verified access includes SQL connections to all three databases, GCS immutable create/read/hash/delete in development, and effective object create/get/list/update/delete permissions on the dev/prod managed folders and the bucket. The shared key also has access to the test folder. Its project and bucket IAM policy reads returned 403, so the exact assigned **Cloud SQL Client** and **Storage Object User** roles could not be independently confirmed. No IAM policy was changed.
 
 The databases and folder prefixes separate stored data, but the current shared credential can access multiple environments. Run the diagnostic separately from startup:
 
@@ -98,8 +96,6 @@ API tests against the existing cloud test database, using the supplied shared ke
 ENV_FILE=secrets/dev.env APP_ENV=test DB_NAME=skywater_test GCS_PREFIX=test/ \
   GOOGLE_SERVICE_ACCOUNT=skywater-dev@skywater-pump.iam.gserviceaccount.com npm run test:api
 ```
-
-For the 2026-10-29 rollout, 47 unit tests, 21 API tests against disposable local PostgreSQL, the upgrade preservation check, and the build passed. Post-migration checks against Cloud SQL verified unchanged records and write privileges; the local API also read the existing development CSV from GCS successfully.
 
 Unit tests do not need cloud credentials. API tests are separate and require an explicit test target; ordinary `npm test` does not run them. A direct test setup can use `TEST_DATABASE_URL=...` with `TRACE_STORE=local`. Explicit local development uses `DB_CONNECTION_MODE=direct`, `DATABASE_URL=...`, `TRACE_STORE=local`, and `TRACE_OBJECT_DIR=...`; Docker Compose remains optional. No cloud failure triggers that alternative automatically.
 

@@ -2,7 +2,7 @@
 
 Use this sequence to recreate the setup. **Choose new project and bucket IDs:** both are globally unique, so the existing names won’t be available.
 
-For the existing instance, use the [connection details and completed rollout record](cloud-operations.md#current-infrastructure-and-rollout). Its dev, prod, and test databases already have migration `0006`; these instructions are for creating a separate installation.
+For the existing instance, use the [connection details](cloud-operations.md#current-infrastructure).
 
 ### 1. Create the project
 

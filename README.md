@@ -4,8 +4,6 @@ React, Express, and PostgreSQL portal for comparing SkyWater's Entegris pump dat
 
 Profiling reads pump CSV traces directly and preserves immutable saved references. Explicit bridge bundle ingestion is supported; a continuously running collector and public hosting remain separate work.
 
-The 2026-10-29 rollout applied migration `0006_align_bridge_field_names` to `skywater_dev`, `skywater_prod`, and `skywater_test`. Bridge metadata uses the supplied SQL field names, including `reference_ready_pressure_psi`; dispense `serial_number` resolves through `pump_id`. See [connection details and the rollout record](docs/cloud-operations.md#current-infrastructure-and-rollout) and the [direct-writer contract](docs/cloud-operations.md#bridge-ingestion).
-
 ## Cloud development
 
 Requires Node.js **20.19+ or 22.12+** and npm. Supply the private development env file and service-account key under ignored `server/secrets/`, then run from the repository root:

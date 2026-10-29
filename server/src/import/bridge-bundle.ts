@@ -5,7 +5,8 @@ import { MAX_OBJECT_BYTES, type CaptureObjectStore } from '../storage/object-sto
 
 export type BridgeBundle = { pumpJson: Buffer; dispenseJson: Buffer; traceCsv: Buffer };
 export function readJson(bytes: Buffer) {
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { throw new Error('Invalid bridge JSON (UTF-8 object required)'); }
 }
 export async function readLocalBundle(root: string, dispensePath: string): Promise<BridgeBundle> {
   const directory = await realpath(root);

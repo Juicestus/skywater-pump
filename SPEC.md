@@ -1,6 +1,6 @@
 # Cloud storage and bridge ingestion specification
 
-Status: implementation plan; Jacob has confirmed the initial Cloud SQL instance, three databases, private GCS bucket, managed folders, and creation of the `skywater-dev` service account. Its JSON key and the supplied `postgres` credentials are stored in ignored local files. Remaining service identities/IAM, application changes, and live connectivity still need configuration or validation.
+Status: implemented on `gcpmig` with live Cloud SQL/GCS, migration and API verification. Remaining IAM isolation, bucket recovery visibility and browser acceptance checks are recorded in [docs/cloud-verification.md](docs/cloud-verification.md); do not treat them as passed.
 Prepared: 2026-10-28. Implementation work is grouped in [CHECKLIST.md](CHECKLIST.md).
 
 ## 1. Outcome
@@ -69,7 +69,7 @@ Provide one validated configuration path used by the API, import commands, migra
 
 The normal portable setup consists of the checkout, installed npm dependencies, a private `server/.env`, and an environment-specific service-account JSON key. A teammate with the permitted development files can run the backend on another computer without installing gcloud, performing a personal login, or starting a proxy. Google client libraries read the key through Application Default Credentials (ADC); ADC does not require the gcloud login method.
 
-The supplied development key is stored at `server/secrets/skywater-dev.json`. A private draft configuration at `server/secrets/dev.env` contains the known development settings, `DB_USER=postgres`, and the supplied password. Jacob explicitly chose this existing administrator for both app access and migrations. No new database user or separate migration credential file is required; the earlier new-user setup script was removed without execution. The current application does not load this draft; the existing `server/.env` is preserved. Activating cloud configuration requires the planned connector/storage implementation and a successful connection check. Keep the actual password out of documentation and committed examples.
+The supplied development key is stored at `server/secrets/skywater-dev.json`. A private draft configuration at `server/secrets/dev.env` contains the known development settings, `DB_USER=postgres`, and the supplied password. Jacob explicitly chose this existing administrator for both app access and migrations. No new database user or separate migration credential file is required; the earlier new-user setup script was removed without execution. The implemented application supports this bundle via `ENV_FILE=secrets/dev.env`. After successful connection/import checks it was copied into private `server/.env`; the previous local settings are preserved in ignored `server/secrets/local-before-cloud.env`. Keep the actual password out of documentation and committed examples.
 
 Example `server/.env` for the implementation to support; the password remains a placeholder here:
 

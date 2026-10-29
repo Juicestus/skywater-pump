@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { createDatabase } from '../db/client.js';
 import { assertTarget, environmentSettings } from '../config.js';
 import { createTraceObjectStore } from '../storage/object-store.js';
@@ -17,7 +18,7 @@ try {
     console.log(JSON.stringify(result, null, 2));
     if (result.some((item) => item.status === 'failed')) process.exitCode = 1;
   } else {
-    const bundle = source.startsWith('gs://') ? await readGcsBundle(store, source, path) : await readLocalBundle(source, path);
+    const bundle = source.startsWith('gs://') ? await readGcsBundle(store, source, path) : await readLocalBundle(resolve(process.env.INIT_CWD ?? process.cwd(), source), path);
     console.log(JSON.stringify(await ingestBridge(connection.db, bundle, store), null, 2));
   }
 } catch (error) {

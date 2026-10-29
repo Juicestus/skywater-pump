@@ -7,7 +7,7 @@ import { validateNativeTrace, type NativeTraceSeries } from '../db/trace-format.
 export type TraceDocument = { version: 1; channels: NativeTraceSeries[] };
 export type TraceObjectReference = { objectKey: string; sha256: string; byteLength: number; formatVersion: number };
 
-// The database stores these references. A future cloud adapter can implement this interface.
+// Both storage adapters preserve these database references and canonical bytes.
 export interface TraceObjectStore {
   put(document: TraceDocument): Promise<TraceObjectReference>;
   get(reference: TraceObjectReference): Promise<TraceDocument>;

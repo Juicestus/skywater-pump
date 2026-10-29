@@ -8,7 +8,6 @@ import { createDatabase } from '../src/db/client.js';
 import { migrateDatabase } from '../src/db/migrate.js';
 import { createApp } from '../src/app.js';
 import { assertTarget, environmentSettings } from '../src/config.js';
-import { createTraceObjectStore, LocalCaptureObjectStore } from '../src/storage/object-store.js';
 import { dispenses, pumps, referenceProfiles, referenceVersions, dispenseTraceObjects } from '../src/db/schema.js';
 import { readLocalBundle, type BridgeBundle } from '../src/import/bridge-bundle.js';
 import { ingestBridge, reconcileBridge, CaptureConflict } from '../src/import/ingest-bridge.js';
@@ -20,21 +19,22 @@ test('bridge ingestion, concurrency, reconciliation, exact API samples and immut
   const config = environmentSettings(); assertTarget(config, 'test');
   const connection = await createDatabase();
   const { db } = connection;
-  const store = await testTraceStore(t);
-  await migrateDatabase(db, store);
-  const server = createApp(db, 'http://localhost', store).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address(); assert.ok(address && typeof address !== 'string');
-  const origin = `http://127.0.0.1:${address.port}/api`;
+  let server: ReturnType<ReturnType<typeof createApp>['listen']> | undefined;
   let pumpId: number | undefined;
   const referenceIds: number[] = [];
   t.after(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
     try {
       for (const id of referenceIds) { await db.delete(referenceVersions).where(eq(referenceVersions.referenceId, id)); await db.delete(referenceProfiles).where(eq(referenceProfiles.id, id)); }
       if (pumpId) { await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId)); await db.delete(pumps).where(eq(pumps.id, pumpId)); }
     } finally { await connection.close(); }
   });
+  const store = await testTraceStore(t);
+  await migrateDatabase(db, store);
+  server = createApp(db, 'http://localhost', store).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address(); assert.ok(address && typeof address !== 'string');
+  const origin = `http://127.0.0.1:${address.port}/api`;
   const fixture = await readLocalBundle(fileURLToPath(new URL('./fixtures/bridge-8122fd5/', import.meta.url)), 'ML08333/74645/dispense.json');
   const serial = `BRIDGE-${randomUUID()}`;
   function bundle(pumpChanges = {}, dispenseChanges = {}, csv = fixture.traceCsv): BridgeBundle {

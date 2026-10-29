@@ -21,7 +21,12 @@ test('connector and SQL initialization failures release every acquired resource'
     await assert.rejects(createDatabase(config, {
       connector: () => ({ getOptions: async () => { if (stage === 'connector') throw new Error('failure'); return {}; }, close: () => { connectorClosed++; } }),
       pool: () => ({ on() {}, query: async () => { throw new Error('secret must not appear in top-level message'); }, end: async () => { poolClosed++; } }) as never,
-    }), /Cloud SQL connection failed/);
+    }), (error: Error) => {
+      assert.match(error.message, /Cloud SQL connection failed/);
+      assert.equal(error.cause, undefined, 'upstream auth errors can contain credential-bearing request details');
+      assert.ok(!error.message.includes('secret must not appear'));
+      return true;
+    });
     assert.equal(connectorClosed, 1); assert.equal(poolClosed, stage === 'sql' ? 1 : 0);
   }
 });

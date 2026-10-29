@@ -69,3 +69,22 @@ test('local bundle loading rejects traversal and symlink escapes', async () => {
     await assert.rejects(readLocalBundle(join(directory, 'bundle'), 'ML08333/74645/dispense.json'), /escapes/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('GCS bundle sources stay within their environment and malformed JSON errors do not echo payloads', async () => {
+  const { ImmutableObjectStore } = await import('../src/storage/object-store.js');
+  const { readGcsBundle, readJson } = await import('../src/import/bridge-bundle.js');
+  const objects = new Map<string, Buffer>();
+  const store = new ImmutableObjectStore({
+    create: async (key, value) => { objects.set(key, value); },
+    read: async (key, maximum) => { const value = objects.get(key); if (!value || value.length > maximum) throw new Error('missing or oversized'); return value; },
+  }, 'gs://bucket/test/run/');
+  const base = 'raw/incoming/';
+  objects.set(base + 'ML08333/pump.json', Buffer.from(JSON.stringify(pump)));
+  objects.set(base + 'ML08333/74645/dispense.json', Buffer.from(JSON.stringify(dispense)));
+  objects.set(base + 'ML08333/74645/trace.csv', bytes);
+  const bundle = await readGcsBundle(store, 'gs://bucket/test/run/raw/incoming/', 'ML08333/74645/dispense.json');
+  assert.deepEqual(bundle.traceCsv, bytes);
+  objects.set(base + 'ML08333/74645/dispense.json', Buffer.from(JSON.stringify({ ...dispense, trace_object_uri: 'gs://bucket/prod/trace.csv' })));
+  await assert.rejects(readGcsBundle(store, 'gs://bucket/test/run/raw/incoming/', 'ML08333/74645/dispense.json'), /environment/);
+  assert.throws(() => readJson(Buffer.from('{"connection_details":"private-value"')), { message: 'Invalid bridge JSON (UTF-8 object required)' });
+});

@@ -1,8 +1,8 @@
 # Cloud migration implementation checklist
 
-Implement [SPEC.md](SPEC.md) on `gcpmig` in approximately five reviewable commits. The branch was created from refreshed `master` at `23cd807`. Each group includes its own relevant validation; the last group adds cloud and end-to-end verification. Implementation progress and verification are recorded below. Resource details reported by Jacob are recorded in SPEC section 3; no live-cloud checks have been completed.
+Implement [SPEC.md](SPEC.md) on `gcpmig` in approximately five reviewable commits. The branch was created from refreshed `master` at `23cd807`. Each group includes its own relevant validation; the last group adds cloud and end-to-end verification. Implementation progress and verification are recorded below. Resource details are in SPEC section 3; live evidence and outstanding blockers are in [docs/cloud-verification.md](docs/cloud-verification.md).
 
-Jacob has reported the project `skywater-pump` (`535097037193`) and Cloud SQL instance `skywater-pump:us-central1:skywater-pump` running PostgreSQL 18.6. He has confirmed databases `skywater_dev`, `skywater_prod`, and `skywater_test`, plus bucket `skywater-pump-pump-data` in `us-central1` with Uniform access, public access prevention, and managed folders `dev/`, `prod/`, and `test/`. These details no longer need confirmation. The supplied `skywater-dev` JSON key is stored in ignored `server/secrets/skywater-dev.json`, alongside a draft `dev.env` with the supplied `postgres` credentials; the current app does not load that draft. Jacob explicitly chose the existing administrator for app access and migrations, with no extra SQL users or migration credential file. SQL credentials therefore do not enforce separation between databases. Remaining service identities/IAM, application changes, and live checks remain pending; report cloud checks as passing only after they run.
+Jacob has reported the project `skywater-pump` (`535097037193`) and Cloud SQL instance `skywater-pump:us-central1:skywater-pump` running PostgreSQL 18.6. He has confirmed databases `skywater_dev`, `skywater_prod`, and `skywater_test`, plus bucket `skywater-pump-pump-data` in `us-central1` with Uniform access, public access prevention, and managed folders `dev/`, `prod/`, and `test/`. These details no longer need confirmation. The supplied `skywater-dev` JSON key is stored in ignored `server/secrets/skywater-dev.json`, alongside `dev.env` with the supplied `postgres` credentials. The private active `server/.env` now selects cloud development; the previous local configuration is retained in ignored `server/secrets/local-before-cloud.env`. Jacob explicitly chose the existing administrator for app access and migrations, with no extra SQL users or migration credential file. SQL credentials therefore do not enforce separation between databases. Application changes and SQL/storage verification are complete. Environment-scoped IAM, bucket recovery visibility and browser acceptance remain open as detailed below.
 
 ## Commit 1 — Support bridge metadata in the database
 
@@ -30,7 +30,7 @@ Suggested subject: `Store immutable trace objects in GCS`
 - [x] Load private-file credentials before client creation, resolve key paths against the server directory, add the private key directory to ignore rules, and keep secrets out of frontend bundles/logs; retain explicit local test storage.
 - [x] Test local/GCS serialization parity, duplicate and concurrent writes, missing/corrupt objects, denied access, and prefix isolation without requiring cloud access for unit tests.
 
-Verification: 18 server unit tests and TypeScript build pass. GCS tests exercise the actual adapter against an injected Google client, including 412 races, 403/404 propagation, bounded reads, corruption and canonical local parity. Live SQL preflight connects as postgres to skywater_dev. The supplied dev identity can list all three GCS prefixes; folder isolation is not yet verified and requires investigation.
+Verification: 18 server unit tests and TypeScript build pass. GCS tests exercise the actual adapter against an injected Google client, including 412 races, 403/404 propagation, bounded reads, corruption and canonical local parity. Live SQL preflight connects as postgres to skywater_dev. Live checks confirmed development round trips but failed the production read-denial check; see the IAM blocker below.
 
 ## Commit 3 — Ingest bridge bundles into chart-ready records
 
@@ -42,9 +42,9 @@ Suggested subject: `Import bridge captures and normalize waveform traces`
 - [x] Resolve/upsert pumps by serial number using observation time, preserve dispense identity and collection time, and publish normalized objects plus trace metadata transactionally without dangling references.
 - [x] Make identical retries and concurrent imports idempotent; report different contents for an existing materialized capture as a conflict and preserve all existing saved reference objects.
 - [x] Provide reconciliation for direct bridge SQL/GCS uploads that lack normalized traces; document the required normalization step and make pending/failed trace behavior explicit through the existing API.
-- [ ] Exercise ingestion through the read/reference APIs, covering nulls, blank channels, diagnostics, invalid paths, rollback/retry, counter resets, conflicts, and stable reference snapshots.
+- [x] Exercise ingestion through the read/reference APIs, covering nulls, blank channels, diagnostics, invalid paths, rollback/retry, counter resets, conflicts, and stable reference snapshots.
 
-Verification: 22 server unit tests and build pass, including three pinned captures, a short incomplete-header capture, decimal/null/code validation, JSON/CSV disagreements and symlink/path escapes. Added the bridge API integration suite; it will run against the guarded Cloud SQL test target in the final verification group.
+Verification: 22 server unit tests and build pass, including three pinned captures, a short incomplete-header capture, decimal/null/code validation, JSON/CSV disagreements and symlink/path escapes. Bridge API integration now passes against the guarded Cloud SQL/GCS test target, including concurrency, conflicts, reconciliation and stable saved references.
 
 ## Commit 4 — Connect to Cloud SQL in code and configure access
 
@@ -56,7 +56,7 @@ Suggested subject: `Add Cloud SQL connector and private-file authentication`
 - [x] Add environment-target checks and cloud preflight checks for SQL connectivity and a bounded GCS round trip; verify GCS permission boundaries and command target guards without claiming SQL isolation for `postgres`.
 - [x] Update npm/README and example configuration using the confirmed resource names so normal startup needs only npm dependencies and private files; keep direct PostgreSQL/tooling paths explicit and make Docker, gcloud login, and a standalone proxy optional.
 - [x] Initialize the empty dev/prod/test databases through migrations using the supplied `postgres` login; keep fixtures and seed/reset commands out of production and record backup/recovery settings.
-- [ ] Test effective SQL/object access, migration ownership, target guards, missing or wrong credentials, connector cleanup, and startup without personal gcloud credentials or an external proxy.
+- [x] Test effective SQL/object access, migration ownership, target guards, missing or wrong credentials, connector cleanup, and startup without personal gcloud credentials or an external proxy.
 
 
 Verification: all three Cloud SQL databases migrated using the existing postgres administrator; no SQL users or privileges changed. The empty/pre-change upgrade check preserved exact samples and saved references. Connector cleanup and configuration unit tests pass. Development GCS round trip passes. IAM isolation is blocked: the dev identity can read production objects and cannot inspect project/bucket IAM. Test/prod identities, bucket recovery metadata and the console cost estimate remain unverified.
@@ -65,10 +65,16 @@ Verification: all three Cloud SQL databases migrated using the existing postgres
 
 Suggested subject: `Validate cloud ingestion and document the storage cutover`
 
-- [ ] Run the existing unit suites and production build, then run API integration and GCS smoke tests against explicitly confirmed test resources with cleanup limited to their own data.
+- [x] Run the existing unit suites and production build, then run API integration and GCS smoke tests against explicitly confirmed test resources with cleanup limited to their own data.
 - [ ] Demonstrate a real bridge bundle flowing through GCS, Cloud SQL, paginated sample APIs, Profiling, and saved references, including exact sample/time/unit checks and a repeat import.
-- [ ] Verify private-file startup on a fresh machine/environment and confirm the app, ingestion, example imports, and migration/externalization use the intended cloud targets without gcloud login, an external proxy, or unnoticed local trace files.
+- [x] Verify private-file startup on a fresh machine/environment and confirm the app, ingestion, example imports, and migration/externalization use the intended cloud targets without gcloud login, an external proxy, or unnoticed local trace files.
 - [ ] Recheck the current UI branch's API assumptions and file overlap; validate a temporary integration with its latest changes for sidebar selection and URL restoration without prematurely merging it into `master`.
-- [ ] Prepare and verify paired local database/trace backups; if existing records are selected for transfer, copy their objects and validate hashes, IDs, counts, references, and rollback while retaining the originals.
+- [x] Prepare and verify paired local database/trace backups; if existing records are selected for transfer, copy their objects and validate hashes, IDs, counts, references, and rollback while retaining the originals.
 - [ ] Confirm production is clean of development fixtures, verify command target guards, GCS permission boundaries, and backup/recovery configuration, and record any live-cloud checks that remain blocked rather than marking them complete.
 - [ ] Finish the cloud startup, migration, ingestion, reconciliation, and rollback instructions; prepare Justus's non-secret connection/access handoff and deliver any credentials separately through the agreed mechanism.
+
+Verification: unit and API suites and both production builds pass; final counts below. A clean npm install with only private files connected, migrated, imported and served cloud data. A dev fixture and saved reference are retained and repeat import is idempotent. Local backup restore/count/hash checks passed; no local data was transferred. Production remains schema-only. Temporary ui2 build/client tests pass with no file overlap; live browser checks remain pending at Jacob's explicit request. Startup, reconciliation, rollback and Justus's non-secret handoff are documented; credential distribution is deferred to the agreed private mechanism.
+
+Open acceptance items remain unchecked when they include browser interaction, environment-scoped IAM/recovery verification, or private credential delivery. SQL/GCS round trips passing do not imply those items passed.
+
+Final automated results: **13 client unit tests, 25 server unit tests, 21 Cloud SQL/GCS API integration checks**, all passing; client/server production builds pass. Temporary ui2 integration: 13 client tests and build pass. The final API run cleaned 25 objects from its unique test prefix and left no test pump/dispense/reference rows. Live production import/bridge/test commands reject before mutation.

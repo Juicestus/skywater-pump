@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { Connector, IpAddressTypes } from '@google-cloud/cloud-sql-connector';
 import { GoogleAuth } from 'google-auth-library';
-import { environmentSettings, type Environment } from '../config.js';
+import { environmentSettings } from '../config.js';
 import * as schema from './schema.js';
 
 type Dependencies = {
@@ -30,11 +30,11 @@ export async function createDatabase(config = environmentSettings(), dependencie
     await pool.query('select 1');
     const db = drizzle(pool, { schema });
     return { db, pool, close };
-  } catch (error) {
+  } catch {
     await close();
     throw new Error(config.mode === 'cloudsql'
       ? 'Cloud SQL connection failed; check the private key, Cloud SQL Client role, postgres credentials and network access'
-      : 'Direct PostgreSQL connection failed; check DATABASE_URL and database availability', { cause: error });
+      : 'Direct PostgreSQL connection failed; check DATABASE_URL and database availability');
   }
 }
 export type Database = Awaited<ReturnType<typeof createDatabase>>['db'];

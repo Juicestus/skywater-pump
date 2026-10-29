@@ -1,3 +1,4 @@
+import { readCsvDocument } from '../db/csv-traces.js';
 import { Router } from 'express';
 import { and, desc, eq, ilike, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
@@ -43,9 +44,11 @@ export function createReferenceRouter(db: Database, store: TraceObjectStore) {
       .from(dispenses).innerJoin(pumps, eq(pumps.id, dispenses.pumpId))
       .leftJoin(dispenseTraceObjects, eq(dispenseTraceObjects.dispenseId, dispenses.id)).where(eq(dispenses.id, id));
     if (!row) throw new MissingReference('Dispense not found');
-    if (!row.object) throw new BadRequest('This dispense has no stored traces');
-    const document = await store.get(row.object);
-    const { dispense, pump, object } = row;
+    const { dispense, pump } = row;
+    if (!row.object && !dispense.traceObjectUri) throw new BadRequest('This dispense has no stored traces');
+    const document = row.object ? await store.get(row.object) : await readCsvDocument(store, dispense, pump.serialNumber);
+    // Explicitly saved references retain immutable samples even if the source CSV changes.
+    const object = row.object ?? await store.put(document);
     const source: ReferenceSource = {
       kind: 'dispense', dispenseId: id, pumpSerial: pump.serialNumber, pumpName: pump.pumpName,
       chemical: pump.resistName ?? pump.fluidName ?? 'Unknown', cycleNumber: dispense.cycleNumber,

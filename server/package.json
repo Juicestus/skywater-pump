@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test test/profile-csv.test.ts test/trace-format.test.ts test/trace-objects.test.ts test/bridge-metadata.test.ts test/config.test.ts test/gcs-store.test.ts test/bridge-csv.test.ts test/db-client.test.ts",
+    "test": "tsx --test test/profile-csv.test.ts test/trace-format.test.ts test/trace-objects.test.ts test/bridge-metadata.test.ts test/config.test.ts test/gcs-store.test.ts test/bridge-csv.test.ts test/db-client.test.ts test/csv-read.test.ts",
     "test:api": "tsx src/scripts/test-api.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",

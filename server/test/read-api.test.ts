@@ -106,7 +106,7 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
     const realFetch = globalThis.fetch;
     const mock = t.mock.method(globalThis, 'fetch', (input: string, init?: RequestInit) => realFetch(new URL(input, origin), init));
     try {
-      assert.deepEqual(await getAllSamples(history[1].id, traces[0].id), { offsetsMs, values });
+      assert.deepEqual(await getAllSamples(history[1].id, traces[0].channelKey), { offsetsMs, values });
       assert.equal(objectReads, 2);
     } finally { mock.mock.restore(); }
     assert.equal((await db.select().from(dispenses).where(eq(dispenses.pumpId, inserted[0].id))).length, 4);

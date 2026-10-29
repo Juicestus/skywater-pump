@@ -58,7 +58,7 @@ ENV_FILE=secrets/dev.env npm run bridge:import -- --reconcile DISPENSE_ID
 ENV_FILE=secrets/dev.env npm run bridge:import -- --reconcile
 ```
 
-Discovery processes up to 100 pending rows per invocation. Every raw URI must be within the configured store; a recorded bundle hash is checked when present. Failure returns a per-row failed status, exits nonzero and leaves the row pending for a corrected retry. Pending/failed normalization returns HTTP 503 from dispense/trace discovery with `traceStatus: pending`; a missing waveform is not reported as successful empty data. Uploading CSV and SQL alone is not complete ingestion.
+Discovery processes up to 100 pending rows per invocation. Every raw URI must be within the configured store; a recorded bundle hash is checked when present. Failure returns a per-row failed status, exits nonzero and leaves the row pending for a corrected retry. Direct SQL writers can instead set `trace_object_uri` to the full CSV URI in the configured environment. The API parses that CSV using SQL metadata on read; no companion JSON files or reconciliation are required for graph display. Parsed samples are cached per store and metadata for up to 60 seconds (16 entries, approximately 64 MiB serialized budget), including concurrent read deduplication. Missing or invalid CSV returns HTTP 503 with `traceStatus: pending` and is retried on the next request. Upload the complete CSV before publishing its SQL URI; use a new URI for a changed capture. Existing normalized objects continue to take precedence. Saving a reference from a CSV-backed dispense creates an immutable snapshot for that reference only. The reconciliation command remains an optional legacy bundle-import path.
 
 ## Tests and local fallback
 

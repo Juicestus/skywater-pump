@@ -1,3 +1,4 @@
+import { CsvUnavailable } from './db/csv-traces.js';
 import { createTraceObjectStore } from './storage/object-store.js';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
@@ -28,6 +29,7 @@ export function createApp(db: Database, clientUrl: string, store: TraceObjectSto
   app.use('/api', createReferenceRouter(db, store));
   app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
   const errorHandler: ErrorRequestHandler = (_err, _req, res, _next) => {
+    if (_err instanceof CsvUnavailable) { res.status(503).json({ message: _err.message, traceStatus: 'pending' }); return; }
     if (_err instanceof MissingReference) {
       res.status(404).json({ message: _err.message });
       return;

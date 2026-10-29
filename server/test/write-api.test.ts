@@ -85,12 +85,12 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     assert.equal(detail.refAvgDispensePressurePsi, '2.1234567890123456789');
     assert.equal(detail.pressureMatchPct, '97');
     assert.equal(detail.traces.length, 1);
-    const samples = await request(`/dispenses/${detail.id}/traces/${detail.traces[0].id}/samples?limit=2`);
+    const samples = await request(`/dispenses/${detail.id}/traces/${detail.traces[0].channelKey}/samples?limit=2`);
     assert.deepEqual(samples.values, ['8.000000', '5.000000']);
     assert.deepEqual(samples.offsetsMs, ['-500', '-250']);
     assert.equal(samples.nextStartIndex, 2);
     const unshifted = await cli('dispense', '--pump-id', String(pump.id), '--cycle', '102', '--phase', '0');
-    const other = await request(`/dispenses/${unshifted.id}/traces/${unshifted.traces[0].id}/samples?limit=1`);
+    const other = await request(`/dispenses/${unshifted.id}/traces/${unshifted.traces[0].channelKey}/samples?limit=1`);
     assert.deepEqual(other.values, ['5.000000']);
     assert.equal((await request(`${pumpPath}/dispenses`)).items.length, 2);
   });
@@ -105,7 +105,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     assert.equal(dispense.traces.length, 4);
     assert.ok(dispense.traces.every((trace: { sampleCount: number }) => trace.sampleCount === 2401));
     const fill = dispense.traces.find((trace: { channelKey: string }) => trace.channelKey === 'fill_pressure');
-    const samples = await request(`/dispenses/${dispense.id}/traces/${fill.id}/samples?limit=1`);
+    const samples = await request(`/dispenses/${dispense.id}/traces/${fill.channelKey}/samples?limit=1`);
     assert.deepEqual(samples.values, ['-1.000000']);
   });
 
@@ -128,7 +128,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     ];
     const attached = await cli('traces', '--dispense-id', String(dispense.id), '--data', JSON.stringify({ channels }));
     const trace = attached.items.find((item: { channelKey: string }) => item.channelKey === 'system_status');
-    const samples = await request(`/dispenses/${dispense.id}/traces/${trace.id}/samples`);
+    const samples = await request(`/dispenses/${dispense.id}/traces/${trace.channelKey}/samples`);
     assert.deepEqual(samples.values, ['0', '1', null]);
     assert.deepEqual(samples.offsetsMs, ['-5', '0', '7']);
     await request(`/dispenses/${dispense.id}/traces`, { channels }, 409);

@@ -1,3 +1,4 @@
+import { csvCapture, csvSamplePage } from '../db/csv-traces.js';
 import { publicPump, publicDispense } from './public-fields.js';
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, or, sql } from 'drizzle-orm';
@@ -110,7 +111,7 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
     if (dispense.traceObjectUri) {
       const [object] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, id));
-      if (!object) { res.status(503).json({ message: 'Trace normalization pending or failed; run bridge reconciliation', traceStatus: 'pending' }); return; }
+      if (!object) { const capture = await csvCapture(db, store, id); res.json({ ...publicDispense(dispense), traces: capture!.traces }); return; }
     }
     const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
       .orderBy(asc(dispenseTraces.channelKey));
@@ -124,20 +125,28 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
     if (dispense.traceObjectUri) {
       const [object] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, id));
-      if (!object) { res.status(503).json({ message: 'Trace normalization pending or failed; run bridge reconciliation', traceStatus: 'pending' }); return; }
+      if (!object) { const capture = await csvCapture(db, store, id); res.json({ items: capture!.traces }); return; }
     }
     const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
       .orderBy(asc(dispenseTraces.channelKey));
     res.json({ items: traces });
   });
 
-  router.get('/dispenses/:dispenseId/traces/:traceId/samples', async (req, res) => {
+  router.get('/dispenses/:dispenseId/traces/:channelKey/samples', async (req, res) => {
     allowedQuery(req.query, ['startIndex', 'limit']);
     const dispenseId = positiveId(req.params.dispenseId, 'dispenseId');
-    const traceId = positiveId(req.params.traceId, 'traceId');
+    const channelKey = req.params.channelKey;
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(channelKey)) throw new BadRequest('Invalid channelKey');
     const { startIndex, limit } = traceWindow(req.query);
+    const [object] = await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, dispenseId));
+    if (!object) {
+      const capture = await csvCapture(db, store, dispenseId);
+      const result = capture && csvSamplePage(capture, channelKey, startIndex, limit);
+      if (!result) { res.status(404).json({ message: 'Trace not found' }); return; }
+      res.json(result); return;
+    }
     const [trace] = await db.select().from(dispenseTraces)
-      .where(and(eq(dispenseTraces.id, traceId), eq(dispenseTraces.dispenseId, dispenseId))).limit(1);
+      .where(and(eq(dispenseTraces.channelKey, channelKey), eq(dispenseTraces.dispenseId, dispenseId))).limit(1);
     if (!trace) { res.status(404).json({ message: 'Trace not found' }); return; }
     res.json(await readTracePage(db, trace, startIndex, limit, store));
   });

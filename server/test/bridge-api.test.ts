@@ -59,7 +59,7 @@ test('bridge ingestion, concurrency, reconciliation, exact API samples and immut
   const values = []; const offsets = [];
   let start: number | null = 0;
   while (start !== null) {
-    const page = await request(`/dispenses/${dispenseId}/traces/${trace.id}/samples?startIndex=${start}&limit=1000`);
+    const page = await request(`/dispenses/${dispenseId}/traces/${trace.channelKey}/samples?startIndex=${start}&limit=1000`);
     values.push(...page.values); offsets.push(...page.offsetsMs); start = page.nextStartIndex;
   }
   assert.equal(values.length, 2145); assert.equal(values[0], '1.99'); assert.equal(offsets[0], '-1995'); assert.equal(offsets[399], '0');
@@ -79,7 +79,15 @@ test('bridge ingestion, concurrency, reconciliation, exact API samples and immut
 
   // Simulate a direct writer's pending row without touching the saved baseline.
   await db.delete(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, resetResult.dispenseId));
-  await request(`/dispenses/${resetResult.dispenseId}`, undefined, 503);
+  const csvDetail = await request(`/dispenses/${resetResult.dispenseId}`);
+  const csvTrace = csvDetail.traces.find((c: any) => c.channelKey === 'dispense_pressure');
+  const csvPage = await request(`/dispenses/${resetResult.dispenseId}/traces/${csvTrace.channelKey}/samples?limit=2`);
+  assert.deepEqual(csvPage.values, ['1.99', '1.99']);
+  const csvReference = await request('/reference-profiles', { name: serial + '-csv', chemical: 'FL955', dispenseId: resetResult.dispenseId });
+  referenceIds.push(csvReference.id);
+  assert.equal((await db.select().from(dispenseTraceObjects).where(eq(dispenseTraceObjects.dispenseId, resetResult.dispenseId))).length, 0);
+  const savedPage = await request(`/reference-profiles/${csvReference.id}/versions/${csvReference.latestVersion.id}/traces/dispense_pressure/samples?limit=2`);
+  assert.deepEqual(savedPage.values, csvPage.values);
   const reconciled = await reconcileBridge(db, store, resetResult.dispenseId);
   assert.equal(reconciled[0].status, 'imported');
   await request(`/dispenses/${resetResult.dispenseId}`);

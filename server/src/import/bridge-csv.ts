@@ -3,7 +3,7 @@ import { compareDecimals, decimalParts, secondsToMilliseconds, sampleOffset, val
 import { exportChannels } from './channel-mapping.js';
 import { parseBridgeMetadata } from './bridge-metadata.js';
 
-type Metadata = ReturnType<typeof parseBridgeMetadata>;
+type Metadata = Pick<ReturnType<typeof parseBridgeMetadata>, 'pump' | 'dispense'>;
 export function parseBridgeCsv(bytes: Uint8Array, metadata: Metadata): NativeTraceSeries[] {
   const csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const rows: string[][] = parse(csv, { bom: true, relax_column_count: true, skip_empty_lines: true });

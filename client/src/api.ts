@@ -55,7 +55,6 @@ export interface DispenseSummary extends DispenseIdentity {
 export type TraceValueKind = 'measurement' | 'code' | 'bitfield'
 
 export interface Trace {
-  id: number
   dispenseId: number
   channelKey: string
   unit: string | null
@@ -181,10 +180,10 @@ export const getTraces = (dispenseId: number, signal?: AbortSignal) =>
 
 export const getSamples = (
   dispenseId: number,
-  traceId: number,
+  channelKey: string,
   query: { startIndex?: number; limit?: number } = {},
   signal?: AbortSignal,
-) => get<SamplePage>(`/dispenses/${dispenseId}/traces/${traceId}/samples`, query, signal)
+) => get<SamplePage>(`/dispenses/${dispenseId}/traces/${encodeURIComponent(channelKey)}/samples`, query, signal)
 
 const MAX_SAMPLE_LIMIT = 4096
 
@@ -211,9 +210,9 @@ async function collectSamples<T extends { trace: { sampleCount: number }; startI
   return { offsetsMs, values }
 }
 
-export const getAllSamples = (dispenseId: number, traceId: number, signal?: AbortSignal) => collectSamples(
-  (startIndex) => getSamples(dispenseId, traceId, { startIndex, limit: MAX_SAMPLE_LIMIT }, signal),
-  (page) => page.trace.id === traceId && page.trace.dispenseId === dispenseId,
+export const getAllSamples = (dispenseId: number, channelKey: string, signal?: AbortSignal) => collectSamples(
+  (startIndex) => getSamples(dispenseId, channelKey, { startIndex, limit: MAX_SAMPLE_LIMIT }, signal),
+  (page) => page.trace.channelKey === channelKey && page.trace.dispenseId === dispenseId,
 )
 
 export const getReferences = (query: { limit?: number; cursor?: string; q?: string; chemical?: string } = {}, signal?: AbortSignal) =>

@@ -27,7 +27,7 @@ export function useSelectedTraces(profiles: Profile[], channels: TraceName[], sa
   const samples = useQueries({
     queries: requests.map(({ profile, trace, name }) => ({
       queryKey: ['trace', profile.dispenseId, name],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => fullTrace(await getAllSamples(profile.dispenseId, trace.id, signal), trace.unit),
+      queryFn: async ({ signal }: { signal: AbortSignal }) => fullTrace(await getAllSamples(profile.dispenseId, trace.channelKey, signal), trace.unit),
       staleTime: Infinity,
     })),
     combine: sampleResults,

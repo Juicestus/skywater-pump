@@ -1,3 +1,4 @@
+import { publicPump, publicDispense } from './public-fields.js';
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
@@ -63,8 +64,7 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     const id = positiveId(req.params.pumpId, 'pumpId');
     const pump = await db.query.pumps.findFirst({ where: eq(pumps.id, id) });
     if (!pump) { res.status(404).json({ message: 'Pump not found' }); return; }
-    const { connectionDetails: _connectionDetails, ...publicPump } = pump;
-    res.json(publicPump);
+    res.json(publicPump(pump));
   });
 
   router.get('/pumps/:pumpId/dispenses', async (req, res) => {
@@ -110,7 +110,7 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
     const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
       .orderBy(asc(dispenseTraces.channelKey));
-    res.json({ ...dispense, traces });
+    res.json({ ...publicDispense(dispense), traces });
   });
 
   router.get('/dispenses/:dispenseId/traces', async (req, res) => {

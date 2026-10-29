@@ -6,6 +6,8 @@ import {
 import { type TraceValueKind } from './trace-format.js';
 import type { ReferenceChannel, ReferenceSource } from '../../../shared/src/references.js';
 
+export type Diagnostic = string | { [key: string]: unknown };
+
 const id = (name: string) => bigint(name, { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -26,7 +28,15 @@ export const pumps = pgTable('pump', {
   connectionDetails: text('connection_details'),
   moduleType: text('module_type'),
   createdAt: time('created_at').defaultNow().notNull(),
-}, (table) => [index('pump_resist_idx').on(table.resistName)]);
+  serialNumberFromStatus: text('serial_number_from_status'),
+  readAt: time('read_at'),
+  pumpClockOffsetSec: numeric('pump_clock_offset_sec'),
+  problems: jsonb('problems').$type<Diagnostic[]>(),
+}, (table) => [
+  index('pump_resist_idx').on(table.resistName),
+  check('pump_problems_check', sql`jsonb_typeof(${table.problems}) = 'array'`),
+  check('pump_clock_check', sql`${table.pumpClockOffsetSec} not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)`),
+]);
 
 export const pumpStatuses = pgTable('pump_status', {
   id: id('status_id'),
@@ -73,6 +83,32 @@ export const dispenses = pgTable('dispense', {
   referenceCycleNumber: bigint('reference_cycle_number', { mode: 'number' }),
   firmwareVersion: text('firmware_version'),
   sampleIntervalMs: integer('sample_interval_ms'),
+  traceObjectUri: text('trace_object_uri'),
+  rawBundleSha256: text('raw_bundle_sha256'),
+  ingestedAt: time('ingested_at'),
+  sampleCount: integer('sample_count'),
+  startOfCycleSample: integer('start_of_cycle_sample'),
+  dispenseEndSample: integer('dispense_end_sample'),
+  filtrationEndSample: integer('filtration_end_sample'),
+  fillEndSample: integer('fill_end_sample'),
+  endOfCycleSample: integer('end_of_cycle_sample'),
+  profileType: integer('profile_type'),
+  encoding: integer('encoding'),
+  slotId: integer('slot_id'),
+  recipeTitle: text('recipe_title'),
+  dispenseVolumeSetpointUl: numeric('dispense_volume_setpoint_ul'),
+  dispenseVolumeMeasuredMl: numeric('dispense_volume_measured_ml'),
+  confirmationPct: numeric('confirmation_pct'),
+  headerAvailable: boolean('header_available'),
+  reconstructed: boolean('reconstructed'),
+  newestCycleAtCollection: bigint('newest_cycle_at_collection', { mode: 'number' }),
+  cyclesBehind: bigint('cycles_behind', { mode: 'number' }),
+  retries: integer('retries'),
+  failedChunks: integer('failed_chunks'),
+  decoderVersion: integer('decoder_version'),
+  repairs: jsonb('repairs').$type<Record<string, unknown>[]>(),
+  blankTraces: jsonb('blank_traces').$type<number[]>(),
+  problems: jsonb('problems').$type<Diagnostic[]>(),
   prefillTimeS: numeric('prefill_time_s'),
   cycleStartS: numeric('cycle_start_s'),
   dispenseEndS: numeric('dispense_end_s'),
@@ -125,6 +161,15 @@ export const dispenses = pgTable('dispense', {
   uniqueIndex('dispense_identity_idx').on(table.pumpId, table.cycleNumber, table.triggeredAt),
   index('dispense_history_idx').on(table.pumpId, table.triggeredAt.desc(), table.id.desc()),
   check('dispense_sample_interval_check', sql`${table.sampleIntervalMs} > 0`),
+  check('dispense_sample_count_check', sql`${table.sampleCount} > 0`),
+  check('dispense_bridge_arrays_check', sql`jsonb_typeof(${table.repairs}) = 'array' and jsonb_typeof(${table.blankTraces}) = 'array' and jsonb_typeof(${table.problems}) = 'array'`),
+  check('dispense_raw_hash_check', sql`${table.rawBundleSha256} ~ '^[a-f0-9]{64}$'`),
+  ...[table.startOfCycleSample, table.dispenseEndSample, table.filtrationEndSample, table.fillEndSample, table.endOfCycleSample]
+    .map((column) => check(`dispense_${column.name}_check`, sql`${column} >= 0 and (${table.sampleCount} is null or ${column} < ${table.sampleCount})`)),
+  ...[table.profileType, table.encoding, table.slotId, table.newestCycleAtCollection, table.cyclesBehind, table.retries, table.failedChunks, table.decoderVersion]
+    .map((column) => check(`dispense_${column.name}_check`, sql`${column} >= 0`)),
+  ...[table.dispenseVolumeSetpointUl, table.dispenseVolumeMeasuredMl, table.confirmationPct]
+    .map((column) => check(`dispense_${column.name}_check`, sql`${column} not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)`)),
 ]);
 
 // Source-independent series. A null interval uses explicit per-sample offsets.

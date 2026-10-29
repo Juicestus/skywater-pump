@@ -1,3 +1,4 @@
+import { publicPump, publicDispense } from './public-fields.js';
 import { Router } from 'express';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
@@ -14,8 +15,7 @@ export function createWriteRouter(db: Database, store: TraceObjectStore) {
     const fields = writeFields(pumps, req.body);
     if (!fields.serialNumber.trim()) throw new BadRequest('serialNumber must not be empty');
     const [pump] = await db.insert(pumps).values(fields).returning();
-    const { connectionDetails: _private, ...publicPump } = pump;
-    res.status(201).location(`/api/pumps/${pump.id}`).json(publicPump);
+    res.status(201).location(`/api/pumps/${pump.id}`).json(publicPump(pump));
   });
 
   router.patch('/pumps/:pumpId', async (req, res) => {
@@ -25,8 +25,7 @@ export function createWriteRouter(db: Database, store: TraceObjectStore) {
     if (!Object.keys(fields).length) throw new BadRequest('Supply at least one field');
     const [pump] = await db.update(pumps).set(fields).where(eq(pumps.id, id)).returning();
     if (!pump) { res.status(404).json({ message: 'Pump not found' }); return; }
-    const { connectionDetails: _private, ...publicPump } = pump;
-    res.json(publicPump);
+    res.json(publicPump(pump));
   });
 
   router.post('/pumps/:pumpId/dispenses', async (req, res) => {
@@ -37,7 +36,7 @@ export function createWriteRouter(db: Database, store: TraceObjectStore) {
     const result = await db.transaction(async (tx) => {
       const [dispense] = await tx.insert(dispenses).values({ ...fields, pumpId }).returning();
       const traces = channels ? await insertNativeTraces(tx, dispense.id, channels, store) : [];
-      return { ...dispense, traces };
+      return { ...publicDispense(dispense), traces };
     });
     res.status(201).location(`/api/dispenses/${result.id}`).json(result);
   });

@@ -1,6 +1,6 @@
 # Cloud migration implementation checklist
 
-Implement [SPEC.md](SPEC.md) on `gcpmig` in approximately five reviewable commits. The branch was created from refreshed `master` at `23cd807`. Each group includes its own relevant validation; the last group adds cloud and end-to-end verification. All implementation tasks below are pending. Resource details reported by Jacob are recorded in SPEC section 3; no live-cloud checks have been completed.
+Implement [SPEC.md](SPEC.md) on `gcpmig` in approximately five reviewable commits. The branch was created from refreshed `master` at `23cd807`. Each group includes its own relevant validation; the last group adds cloud and end-to-end verification. Implementation progress and verification are recorded below. Resource details reported by Jacob are recorded in SPEC section 3; no live-cloud checks have been completed.
 
 Jacob has reported the project `skywater-pump` (`535097037193`) and Cloud SQL instance `skywater-pump:us-central1:skywater-pump` running PostgreSQL 18.6. He has confirmed databases `skywater_dev`, `skywater_prod`, and `skywater_test`, plus bucket `skywater-pump-pump-data` in `us-central1` with Uniform access, public access prevention, and managed folders `dev/`, `prod/`, and `test/`. These details no longer need confirmation. The supplied `skywater-dev` JSON key is stored in ignored `server/secrets/skywater-dev.json`, alongside a draft `dev.env` with the supplied `postgres` credentials; the current app does not load that draft. Jacob explicitly chose the existing administrator for app access and migrations, with no extra SQL users or migration credential file. SQL credentials therefore do not enforce separation between databases. Remaining service identities/IAM, application changes, and live checks remain pending; report cloud checks as passing only after they run.
 
@@ -8,13 +8,15 @@ Jacob has reported the project `skywater-pump` (`535097037193`) and Cloud SQL in
 
 Suggested subject: `Add bridge pump and dispense metadata contracts`
 
-- [ ] Continue on the prepared `gcpmig` branch; verify the recorded portal/UI baselines and pin representative bridge fixtures from commit `8122fd5` without silently changing the submodule.
-- [ ] Define a complete mapping for all 20 pump and 37 dispense source fields, including generated IDs, serial-number lookup, source timestamps, and the existing reference-ready-pressure alias.
-- [ ] Add the pump observation/clock/diagnostic fields and the dispense capture, phase-index, volume, recipe, quality, and raw-object metadata with appropriate nullable types and JSONB validation.
-- [ ] Generate an additive Drizzle migration and metadata snapshots; preserve legacy records, current uniqueness constraints, existing measurements, and reference relationships.
-- [ ] Implement bridge-specific metadata parsing that preserves units, nulls, collection time, and diagnostic structures while rejecting invalid identities and contradictory values.
-- [ ] Preserve existing read/write API shapes and private-field filtering; ensure new JSON fields validate correctly and raw source data cannot expose connection details through API responses.
+- [x] Continue on the prepared `gcpmig` branch; verify the recorded portal/UI baselines and pin representative bridge fixtures from commit `8122fd5` without silently changing the submodule.
+- [x] Define a complete mapping for all 20 pump and 37 dispense source fields, including generated IDs, serial-number lookup, source timestamps, and the existing reference-ready-pressure alias.
+- [x] Add the pump observation/clock/diagnostic fields and the dispense capture, phase-index, volume, recipe, quality, and raw-object metadata with appropriate nullable types and JSONB validation.
+- [x] Generate an additive Drizzle migration and metadata snapshots; preserve legacy records, current uniqueness constraints, existing measurements, and reference relationships.
+- [x] Implement bridge-specific metadata parsing that preserves units, nulls, collection time, and diagnostic structures while rejecting invalid identities and contradictory values.
+- [x] Preserve existing read/write API shapes and private-field filtering; ensure new JSON fields validate correctly and raw source data cannot expose connection details through API responses.
 - [ ] Validate migrations on empty and pre-change databases and add focused metadata/contract tests, including incomplete headers, clock fields, generated IDs, and counter resets.
+
+Verification: pinned all three source captures and manifest; metadata contract tests (4) and server TypeScript build pass. Empty/upgrade database migration validation is deferred until the shared Cloud SQL connection is available.
 
 ## Commit 2 — Add GCS storage and consistent environment configuration
 

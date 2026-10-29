@@ -93,10 +93,11 @@ test('request concurrency is bounded and cancelled queued requests never downloa
   assert.ok(urls.every((url) => !url.includes('cancelled')))
 })
 
-test('dispense identity survives counter resets and chart alignment retains original sample times', () => {
+test('cycle numbers shared across pumps retain distinct dispense IDs and original sample times', () => {
   const pump: Pump = { id: 1, serial: 'P1', name: 'Pump', chemical: 'NEG', latest: null }
+  const otherPump: Pump = { ...pump, id: 2, serial: 'P2' }
   const older = toProfile({ id: 10, pumpId: 1, cycleNumber: 900, triggeredAt: '2026-10-18T00:00:00Z' }, pump)
-  const newer = toProfile({ id: 11, pumpId: 1, cycleNumber: 900, triggeredAt: '2026-10-19T00:00:00Z' }, pump)
+  const newer = toProfile({ id: 11, pumpId: 2, cycleNumber: 900, triggeredAt: '2026-10-19T00:00:00Z' }, otherPump)
   assert.notEqual(older.dispenseId, newer.dispenseId)
   const original = { offsetsMs: ['-20', '0', '7.25', '1000'], values: ['1.1234567890123456789', null, '3', '4'] }
   const trace = fullTrace(original)

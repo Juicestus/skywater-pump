@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint, boolean, check, index, integer, jsonb, numeric, pgTable,
-  text, timestamp, uniqueIndex,
+  text, timestamp, unique, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { type TraceValueKind } from './trace-format.js';
 import type { ReferenceChannel, ReferenceSource } from '../../../shared/src/references.js';
@@ -157,8 +157,7 @@ export const dispenses = pgTable('dispense', {
   refMaxPressureTimeMs: numeric('ref_max_pressure_time_ms'),
   refMiniPressureMatchPct: numeric('ref_mini_pressure_match_pct'),
 }, (table) => [
-  // Include trigger time: cycle counters can reset.
-  uniqueIndex('dispense_identity_idx').on(table.pumpId, table.cycleNumber, table.triggeredAt),
+  unique('dispense_pump_cycle_key').on(table.pumpId, table.cycleNumber),
   index('dispense_history_idx').on(table.pumpId, table.triggeredAt.desc(), table.id.desc()),
   check('dispense_sample_interval_check', sql`${table.sampleIntervalMs} > 0`),
   check('dispense_sample_count_check', sql`${table.sampleCount} > 0`),

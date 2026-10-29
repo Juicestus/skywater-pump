@@ -33,7 +33,7 @@ test('bridge fields use their exact SQL column names except the dispense pump lo
   }
 });
 
-test('incomplete headers, diagnostics, serial disagreement with status and counter resets survive', () => {
+test('incomplete headers, diagnostics, serial disagreement with status and collection counters survive', () => {
   const parsed = parseBridgeMetadata({ ...pump, serial_number_from_status: 'OTHER', problems: ['clock unset'] }, {
     ...dispense, cycle_number: 1, newest_cycle_at_collection: 2, cycles_behind: 1,
     header_available: false, recipe_title: null, ready_pressure_psi: null,

@@ -46,7 +46,7 @@ export async function ingestBridge(db: Database, bundle: BridgeBundle, store: Ca
       if (id !== null && (insertedPump || id !== pump.id)) throw new Error('Reported pump_id does not identify an existing matching pump');
     }
     if (reported.createdAt && (insertedPump || reported.createdAt.getTime() !== pump.createdAt.getTime())) throw new Error('Reported created_at disagrees with pump');
-    const identity = and(eq(dispenses.pumpId, pump.id), eq(dispenses.cycleNumber, metadata.dispense.cycleNumber), eq(dispenses.triggeredAt, metadata.dispense.triggeredAt));
+    const identity = and(eq(dispenses.pumpId, pump.id), eq(dispenses.cycleNumber, metadata.dispense.cycleNumber));
     let [dispense] = await tx.select().from(dispenses).where(identity).for('update');
     if (reported.dispenseId !== null && (!dispense || dispense.id !== reported.dispenseId)) throw new Error('Reported dispense_id does not match capture identity');
     if (metadata.pump.readAt && (!pump.readAt || metadata.pump.readAt > pump.readAt)) {
@@ -54,6 +54,7 @@ export async function ingestBridge(db: Database, bundle: BridgeBundle, store: Ca
     }
     if (dispense) {
       const conflict = () => new CaptureConflict(`Capture conflicts with dispense ${dispense.id}; archived candidate ${rawBundleSha256}; existing samples and references retained`);
+      if (dispense.triggeredAt.getTime() !== metadata.dispense.triggeredAt.getTime()) throw conflict();
       let duplicate = false;
       if (dispense.rawBundleSha256 && dispense.traceObjectUri) {
         // Keep the original archive and its provenance. Only dispense metadata and

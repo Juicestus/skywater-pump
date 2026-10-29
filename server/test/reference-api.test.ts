@@ -41,8 +41,8 @@ test('portal references preserve original pump facts, immutable versions, and fu
   pumpId = pump.id;
   const history = await db.insert(dispenses).values([
     { pumpId, cycleNumber: 2, triggeredAt: new Date('2026-10-19T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 900, pressureMatchPct: '97.125', refPressureMatchPct: '100' },
-    { pumpId, cycleNumber: 2, triggeredAt: new Date('2026-10-20T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 1, pressureMatchPct: '99' },
-    { pumpId, cycleNumber: 3, triggeredAt: new Date('2026-10-20T01:00:00Z') },
+    { pumpId, cycleNumber: 3, triggeredAt: new Date('2026-10-20T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 1, pressureMatchPct: '99' },
+    { pumpId, cycleNumber: 4, triggeredAt: new Date('2026-10-20T01:00:00Z') },
   ]).returning();
   const originals = {
     values: Array.from({ length: 5003 }, (_, i) => i === 29 ? null : `${i}.1234567890123456789`),

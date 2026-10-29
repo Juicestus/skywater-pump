@@ -47,6 +47,15 @@ test('CSV bridge ingestion, safe retries, exact API samples and immutable saved 
     return { pumpJson: Buffer.from(JSON.stringify({ ...JSON.parse(fixture.pumpJson.toString()), serial_number: serial, ...pumpChanges })),
       dispenseJson: Buffer.from(JSON.stringify({ ...JSON.parse(fixture.dispenseJson.toString()), serial_number: serial, ...dispenseChanges })), traceCsv: csv };
   }
+  function capture(cycleNumber: number, triggeredAt: string, pumpChanges = {}) {
+    const time = new Date(triggeredAt);
+    const csv = Buffer.from(fixture.traceCsv.toString()
+      .replace('CYCLENUM,"74645"', `CYCLENUM,"${cycleNumber}"`)
+      .replace('2026-10-23 12:23:21 UTC', time.toISOString().replace('T', ' ').replace('.000Z', ' UTC'))
+      .replace('1792758201', String(time.getTime() / 1000)));
+    return bundle(pumpChanges, { cycle_number: cycleNumber, triggered_at: triggeredAt,
+      newest_cycle_at_collection: cycleNumber, cycles_behind: 0 }, csv);
+  }
   const original = bundle();
   const imports = await Promise.all([ingestBridge(db, original, csvOnlyStore), ingestBridge(db, original, csvOnlyStore)]);
   pumpId = imports[0].pumpId;
@@ -95,39 +104,44 @@ test('CSV bridge ingestion, safe retries, exact API samples and immutable saved 
   assert.deepEqual(await db.select().from(referenceVersions).where(eq(referenceVersions.referenceId, reference.id)), snapshot);
   await assert.rejects(ingestBridge(db, bundle({}, { pump_id: pumpId + 1 }), store), /pump_id/);
 
-  // A reset uses the same cycle counter with a different trigger time, never a replacement.
-  const resetCsv = Buffer.from(fixture.traceCsv.toString().replaceAll('2026-10-23 12:23:21 UTC', '2026-10-24 12:23:21 UTC').replaceAll('1792758201', '1792844601'));
-  const reset = bundle({ read_at: '2026-10-22T00:00:00Z', pump_name: 'older snapshot' }, { triggered_at: '2026-10-24T12:23:21Z' }, resetCsv);
-  const resetResult = await ingestBridge(db, reset, store);
-  assert.notEqual(resetResult.dispenseId, dispenseId);
+  // Reusing a pump/cycle with a different trigger time conflicts without changing stored data.
+  await assert.rejects(ingestBridge(db, capture(74645, '2026-10-24T12:23:21Z', {
+    read_at: '2026-10-25T00:00:00Z', pump_name: 'conflicting snapshot',
+  }), store), CaptureConflict);
+  assert.deepEqual((await db.select().from(dispenses).where(eq(dispenses.id, dispenseId)))[0], originalRow);
+  assert.equal((await request(`/pumps/${pumpId}`)).pumpName, 'new installation');
+  assert.deepEqual(await db.select().from(referenceVersions).where(eq(referenceVersions.referenceId, reference.id)), snapshot);
+
+  const next = capture(74646, '2026-10-24T12:23:21Z', { read_at: '2026-10-22T00:00:00Z', pump_name: 'older snapshot' });
+  const nextResult = await ingestBridge(db, next, store);
+  assert.notEqual(nextResult.dispenseId, dispenseId);
   assert.notEqual((await request(`/pumps/${pumpId}`)).pumpName, 'older snapshot');
 
   // Old imports may have both a CSV and a JSON trace copy. Every read/snapshot must use CSV.
   const staleObject = await store.put({ version: 1, channels: [{ channelKey: 'dispense_pressure', unit: 'psi', valueKind: 'measurement',
     values: ['99'], startOffsetMs: '0', sampleIntervalMs: '5' }] });
-  await db.insert(dispenseTraceObjects).values({ dispenseId: resetResult.dispenseId, ...staleObject });
-  const csvDetail = await request(`/dispenses/${resetResult.dispenseId}`);
+  await db.insert(dispenseTraceObjects).values({ dispenseId: nextResult.dispenseId, ...staleObject });
+  const csvDetail = await request(`/dispenses/${nextResult.dispenseId}`);
   const csvTrace = csvDetail.traces.find((c: any) => c.channelKey === 'dispense_pressure');
-  const csvPage = await request(`/dispenses/${resetResult.dispenseId}/traces/${csvTrace.channelKey}/samples?limit=2`);
+  const csvPage = await request(`/dispenses/${nextResult.dispenseId}/traces/${csvTrace.channelKey}/samples?limit=2`);
   assert.deepEqual(csvPage.values, ['1.99', '1.99']);
-  const csvReference = await request('/reference-profiles', { name: serial + '-csv', chemical: 'FL955', dispenseId: resetResult.dispenseId });
+  const csvReference = await request('/reference-profiles', { name: serial + '-csv', chemical: 'FL955', dispenseId: nextResult.dispenseId });
   referenceIds.push(csvReference.id);
   const savedPage = await request(`/reference-profiles/${csvReference.id}/versions/${csvReference.latestVersion.id}/traces/dispense_pressure/samples?limit=2`);
   assert.deepEqual(savedPage.values, csvPage.values);
-  assert.equal((await ingestBridge(db, reset, csvOnlyStore)).status, 'duplicate');
-  const [resetRow] = await db.select().from(dispenses).where(eq(dispenses.id, resetResult.dispenseId));
-  await db.update(dispenses).set({ traceObjectUri: resetRow.traceObjectUri!.replace('/trace.csv', '/missing.csv') })
-    .where(eq(dispenses.id, resetResult.dispenseId));
-  await request(`/dispenses/${resetResult.dispenseId}`, undefined, 503);
-  await request(`/dispenses/${resetResult.dispenseId}/traces`, undefined, 503);
-  await request(`/dispenses/${resetResult.dispenseId}/traces/dispense_pressure/samples`, undefined, 503);
-  await request('/reference-profiles', { name: 'Missing CSV', chemical: 'FL955', dispenseId: resetResult.dispenseId }, 503);
+  assert.equal((await ingestBridge(db, next, csvOnlyStore)).status, 'duplicate');
+  const [nextRow] = await db.select().from(dispenses).where(eq(dispenses.id, nextResult.dispenseId));
+  await db.update(dispenses).set({ traceObjectUri: nextRow.traceObjectUri!.replace('/trace.csv', '/missing.csv') })
+    .where(eq(dispenses.id, nextResult.dispenseId));
+  await request(`/dispenses/${nextResult.dispenseId}`, undefined, 503);
+  await request(`/dispenses/${nextResult.dispenseId}/traces`, undefined, 503);
+  await request(`/dispenses/${nextResult.dispenseId}/traces/dispense_pressure/samples`, undefined, 503);
+  await request('/reference-profiles', { name: 'Missing CSV', chemical: 'FL955', dispenseId: nextResult.dispenseId }, 503);
   assert.deepEqual((await request(`/reference-profiles/${csvReference.id}/versions/${csvReference.latestVersion.id}/traces/dispense_pressure/samples?limit=2`)).values, csvPage.values);
-  await db.update(dispenses).set({ traceObjectUri: resetRow.traceObjectUri }).where(eq(dispenses.id, resetResult.dispenseId));
+  await db.update(dispenses).set({ traceObjectUri: nextRow.traceObjectUri }).where(eq(dispenses.id, nextResult.dispenseId));
 
   // Failure after publishing objects rolls back every database row and is retryable.
-  const failingCsv = Buffer.from(resetCsv.toString().replaceAll('2026-10-24 12:23:21 UTC', '2026-10-25 12:23:21 UTC').replaceAll('1792844601', '1792931001'));
-  const retryBundle = bundle({}, { triggered_at: '2026-10-25T12:23:21Z' }, failingCsv);
+  const retryBundle = capture(74647, '2026-10-25T12:23:21Z');
   const failedStore = { ...csvOnlyStore, putRaw: async (key: string, bytes: Buffer) => {
     if (key.endsWith('/trace.csv')) throw new Error('injected storage failure');
     return store.putRaw(key, bytes);
@@ -138,8 +152,8 @@ test('CSV bridge ingestion, safe retries, exact API samples and immutable saved 
   assert.equal((await ingestBridge(db, retryBundle, store)).status, 'imported');
 
   // Direct SQL/GCS ingestion needs only metadata and a CSV, with no companion JSON.
-  const directCsv = Buffer.from(failingCsv.toString().replaceAll('2026-10-25 12:23:21 UTC', '2026-10-26 12:23:21 UTC').replaceAll('1792931001', '1793017401'));
-  const directBundle = bundle({}, { triggered_at: '2026-10-26T12:23:21Z' }, directCsv);
+  const directBundle = capture(74648, '2026-10-26T12:23:21Z');
+  const directCsv = directBundle.traceCsv;
   const metadata = parseBridgeMetadata(JSON.parse(directBundle.pumpJson.toString()), JSON.parse(directBundle.dispenseJson.toString()));
   const directObject = await store.putRaw(`raw/direct-${randomUUID()}/trace.csv`, directCsv);
   const [direct] = await db.insert(dispenses).values({ ...metadata.dispense, pumpId, traceObjectUri: directObject.uri }).returning();
@@ -148,4 +162,6 @@ test('CSV bridge ingestion, safe retries, exact API samples and immutable saved 
   assert.equal((await ingestBridge(db, directBundle, csvOnlyStore)).status, 'duplicate');
   assert.deepEqual((await db.select().from(dispenses).where(eq(dispenses.id, direct.id)))[0], direct);
   await assert.rejects(ingestBridge(db, { ...directBundle, traceCsv: Buffer.from(directCsv.toString().replace('-1.995,1.99', '-1.995,2.99')) }, csvOnlyStore), CaptureConflict);
+  await assert.rejects(ingestBridge(db, capture(74648, '2026-10-27T12:23:21Z'), csvOnlyStore), CaptureConflict);
+  assert.deepEqual((await db.select().from(dispenses).where(eq(dispenses.id, direct.id)))[0], direct);
 });

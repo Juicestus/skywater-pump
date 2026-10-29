@@ -17,17 +17,16 @@ export async function importProfile(db: Database, bytes: Uint8Array, sourceFilen
     if (!pump) throw new Error('Pump identity could not be resolved');
 
     const [inserted] = await tx.insert(dispenses).values({ ...profile.dispense, pumpId: pump.id })
-      .onConflictDoNothing({ target: [dispenses.pumpId, dispenses.cycleNumber, dispenses.triggeredAt] })
+      .onConflictDoNothing({ target: [dispenses.pumpId, dispenses.cycleNumber] })
       .returning({ id: dispenses.id });
     if (!inserted) {
       const [existing] = await tx.select({ id: dispenses.id, sourceSha256: sampleProfileExports.sourceSha256 })
         .from(dispenses).leftJoin(sampleProfileExports, eq(sampleProfileExports.dispenseId, dispenses.id)).where(and(
           eq(dispenses.pumpId, pump.id),
           eq(dispenses.cycleNumber, profile.dispense.cycleNumber),
-          eq(dispenses.triggeredAt, profile.dispense.triggeredAt),
         )).for('update', { of: dispenses });
       if (!existing || existing.sourceSha256 !== profile.sampleExport.sourceSha256) {
-        throw new Error('A different file already exists for this pump, cycle, and trigger time; nothing was overwritten.');
+        throw new Error('A different file already exists for this pump and cycle; nothing was overwritten.');
       }
       // Upgrade old development fixtures without replacing an existing trace object.
       const [trace] = await tx.select({ id: dispenseTraceObjects.dispenseId }).from(dispenseTraceObjects)

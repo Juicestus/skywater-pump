@@ -41,9 +41,9 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
   const history = await db.insert(dispenses).values([
     { pumpId: inserted[0].id, cycleNumber: 900, triggeredAt: new Date('2026-10-17T00:00:00Z') },
     { pumpId: inserted[0].id, cycleNumber: 2, triggeredAt: new Date('2026-10-19T00:00:00Z') },
-    { pumpId: inserted[0].id, cycleNumber: 900, triggeredAt: new Date('2026-10-18T00:00:00Z') },
+    { pumpId: inserted[0].id, cycleNumber: 3, triggeredAt: new Date('2026-10-18T00:00:00Z') },
     { pumpId: inserted[0].id, cycleNumber: 901, triggeredAt: new Date('2026-10-16T00:00:00Z') },
-    { pumpId: inserted[2].id, cycleNumber: 7, triggeredAt: new Date('2026-10-20T00:00:00Z') },
+    { pumpId: inserted[2].id, cycleNumber: 900, triggeredAt: new Date('2026-10-20T00:00:00Z') },
   ]).returning();
   let objectReads = 0;
   server = createApp(db, 'http://localhost', {
@@ -85,14 +85,16 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
     assert.deepEqual(next.items, [`${tag}-B`]);
     assert.equal(next.nextCursor, null);
   });
-  await t.test('history is bounded and repeated cycle numbers remain separate records', async () => {
+  await t.test('history is bounded and cycle lookup is scoped to one pump', async () => {
     const path = `/pumps/${inserted[0].id}/dispenses`;
     const first = await read(`${path}?limit=2`);
     assert.deepEqual(first.items.map((dispense: { id: number }) => dispense.id), [history[1].id, history[2].id]);
     const next = await read(`${path}?limit=2&cursor=${first.nextCursor}`);
     assert.deepEqual(next.items.map((dispense: { id: number }) => dispense.id), [history[0].id, history[3].id]);
-    const repeats = await read(`${path}?cycleNumber=900`);
-    assert.deepEqual(repeats.items.map((dispense: { id: number }) => dispense.id), [history[2].id, history[0].id]);
+    const cycle = await read(`${path}?cycleNumber=900`);
+    assert.deepEqual(cycle.items.map((dispense: { id: number }) => dispense.id), [history[0].id]);
+    const otherPump = await read(`/pumps/${inserted[2].id}/dispenses?cycleNumber=900`);
+    assert.deepEqual(otherPump.items.map((dispense: { id: number }) => dispense.id), [history[4].id]);
     await read(`${path}?cycleNumber=-1`, 400);
     await read('/pumps?hasDispenses=yes', 400);
     await read('/pumps?q=a&q=b', 400);

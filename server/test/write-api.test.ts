@@ -95,6 +95,14 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     assert.equal((await request(`${pumpPath}/dispenses`)).items.length, 2);
   });
 
+  await t.test('a pump cycle cannot be inserted again with a different or default trigger time', async () => {
+    const before = await request(`/dispenses/${firstDispense.id}`);
+    await request(`${pumpPath}/dispenses`, { cycleNumber: 101, triggeredAt: '2026-10-18T12:00:00Z' }, 409);
+    await request(`${pumpPath}/dispenses`, { cycleNumber: 101 }, 409);
+    assert.deepEqual(await request(`/dispenses/${firstDispense.id}`), before);
+    assert.equal((await request(`${pumpPath}/dispenses`)).items.length, 2);
+  });
+
   await t.test('multiple generated channels and payloads larger than 100 KB are supported', async () => {
     const dispense = await cli('dispense', '--pump-id', String(pump.id), '--cycle', '103',
       '--duration', '12', '--sample-ms', '5',

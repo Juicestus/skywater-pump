@@ -9,7 +9,7 @@ assertTarget(config, 'import');
 const store = createTraceObjectStore(config);
 const [source, path] = process.argv.slice(2);
 if (!source || (source !== '--reconcile' && !path)) throw new Error('Usage: bridge:import <bundle-root> <serial/cycle/dispense.json> | --reconcile [dispense-id]');
-const connection = await createDatabase();
+const connection = await createDatabase(config);
 try {
   if (source === '--reconcile') {
     if (path !== undefined && (!/^[1-9]\d*$/.test(path) || !Number.isSafeInteger(Number(path)))) throw new Error('Invalid dispense ID');
@@ -23,4 +23,4 @@ try {
 } catch (error) {
   console.error(error instanceof Error && !('query' in error) ? error.message : 'Bridge import failed; check database access and metadata');
   process.exitCode = 1;
-} finally { await connection.pool.end(); }
+} finally { await connection.close(); }

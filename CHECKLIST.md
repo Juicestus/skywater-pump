@@ -14,9 +14,9 @@ Suggested subject: `Add bridge pump and dispense metadata contracts`
 - [x] Generate an additive Drizzle migration and metadata snapshots; preserve legacy records, current uniqueness constraints, existing measurements, and reference relationships.
 - [x] Implement bridge-specific metadata parsing that preserves units, nulls, collection time, and diagnostic structures while rejecting invalid identities and contradictory values.
 - [x] Preserve existing read/write API shapes and private-field filtering; ensure new JSON fields validate correctly and raw source data cannot expose connection details through API responses.
-- [ ] Validate migrations on empty and pre-change databases and add focused metadata/contract tests, including incomplete headers, clock fields, generated IDs, and counter resets.
+- [x] Validate migrations on empty and pre-change databases and add focused metadata/contract tests, including incomplete headers, clock fields, generated IDs, and counter resets.
 
-Verification: pinned all three source captures and manifest; metadata contract tests (4) and server TypeScript build pass. Empty/upgrade database migration validation is deferred until the shared Cloud SQL connection is available.
+Verification: pinned all three source captures and manifest; metadata contract tests (4) and server TypeScript build pass. Live migration verification subsequently passed on empty dev/prod and a representative pre-change test schema, preserving decimal/null legacy samples and an existing saved reference.
 
 ## Commit 2 — Add GCS storage and consistent environment configuration
 
@@ -50,13 +50,16 @@ Verification: 22 server unit tests and build pass, including three pinned captur
 
 Suggested subject: `Add Cloud SQL connector and private-file authentication`
 
-- [ ] Add the Node Cloud SQL connector to the shared database factory, using the recorded instance name and private-file credentials; adapt async initialization and close both pool/connector in the app, imports, migrations, checks, and tests.
-- [ ] Document initialization with the supplied `postgres` login for app access and migrations; establish schema ownership and explicit environment selection without provisioning extra SQL users.
+- [x] Add the Node Cloud SQL connector to the shared database factory, using the recorded instance name and private-file credentials; adapt async initialization and close both pool/connector in the app, imports, migrations, checks, and tests.
+- [x] Document initialization with the supplied `postgres` login for app access and migrations; establish schema ownership and explicit environment selection without provisioning extra SQL users.
 - [ ] Configure/document environment-scoped service accounts, Cloud SQL Client access, managed-folder grants, and private JSON/.env bundles for the app/bridge; accurately document the administrator's broad SQL access.
-- [ ] Add environment-target checks and cloud preflight checks for SQL connectivity and a bounded GCS round trip; verify GCS permission boundaries and command target guards without claiming SQL isolation for `postgres`.
-- [ ] Update npm/README and example configuration using the confirmed resource names so normal startup needs only npm dependencies and private files; keep direct PostgreSQL/tooling paths explicit and make Docker, gcloud login, and a standalone proxy optional.
-- [ ] Initialize the empty dev/prod/test databases through migrations using the supplied `postgres` login; keep fixtures and seed/reset commands out of production and record backup/recovery settings.
+- [x] Add environment-target checks and cloud preflight checks for SQL connectivity and a bounded GCS round trip; verify GCS permission boundaries and command target guards without claiming SQL isolation for `postgres`.
+- [x] Update npm/README and example configuration using the confirmed resource names so normal startup needs only npm dependencies and private files; keep direct PostgreSQL/tooling paths explicit and make Docker, gcloud login, and a standalone proxy optional.
+- [x] Initialize the empty dev/prod/test databases through migrations using the supplied `postgres` login; keep fixtures and seed/reset commands out of production and record backup/recovery settings.
 - [ ] Test effective SQL/object access, migration ownership, target guards, missing or wrong credentials, connector cleanup, and startup without personal gcloud credentials or an external proxy.
+
+
+Verification: all three Cloud SQL databases migrated using the existing postgres administrator; no SQL users or privileges changed. The empty/pre-change upgrade check preserved exact samples and saved references. Connector cleanup and configuration unit tests pass. Development GCS round trip passes. IAM isolation is blocked: the dev identity can read production objects and cannot inspect project/bucket IAM. Test/prod identities, bucket recovery metadata and the console cost estimate remain unverified.
 
 ## Commit 5 — Verify cloud operation and document the cutover
 

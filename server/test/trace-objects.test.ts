@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { testTraceStore } from './trace-store.js';
+import { testLocalTraceStore as testTraceStore } from './trace-store.js';
 import type { TraceDocument } from '../src/storage/trace-objects.js';
 
 const document: TraceDocument = { version: 1, channels: [{

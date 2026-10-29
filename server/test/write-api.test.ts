@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -17,10 +18,10 @@ const execute = promisify(execFile);
 
 // Opt in with a dedicated test database: this applies the committed migrations.
 test('Python CLI and write API round-trip through PostgreSQL and the trace store', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server;
   let pumpId: number | undefined;
@@ -33,7 +34,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
         await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId));
         await db.delete(pumps).where(eq(pumps.id, pumpId));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   server = createApp(db, 'http://localhost', store).listen(0, '127.0.0.1');

@@ -20,8 +20,7 @@ test('bridge ingestion, concurrency, reconciliation, exact API samples and immut
   const config = environmentSettings(); assertTarget(config, 'test');
   const connection = await createDatabase();
   const { db } = connection;
-  const local = await testTraceStore(t);
-  const store = config.traceStore === 'gcs' ? createTraceObjectStore(config) : new LocalCaptureObjectStore(local.directory);
+  const store = await testTraceStore(t);
   await migrateDatabase(db, store);
   const server = createApp(db, 'http://localhost', store).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -34,7 +33,7 @@ test('bridge ingestion, concurrency, reconciliation, exact API samples and immut
     try {
       for (const id of referenceIds) { await db.delete(referenceVersions).where(eq(referenceVersions.referenceId, id)); await db.delete(referenceProfiles).where(eq(referenceProfiles.id, id)); }
       if (pumpId) { await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId)); await db.delete(pumps).where(eq(pumps.id, pumpId)); }
-    } finally { await connection.pool.end(); }
+    } finally { await connection.close(); }
   });
   const fixture = await readLocalBundle(fileURLToPath(new URL('./fixtures/bridge-8122fd5/', import.meta.url)), 'ML08333/74645/dispense.json');
   const serial = `BRIDGE-${randomUUID()}`;

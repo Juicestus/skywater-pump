@@ -18,7 +18,9 @@
     "db:check": "npm run db:check -w server",
     "db:import": "npm run db:import -w server --",
     "db:seed": "npm run db:import -w server",
-    "bridge:import": "npm run bridge:import -w server --"
+    "bridge:import": "npm run bridge:import -w server --",
+    "cloud:check": "npm run cloud:check -w server",
+    "test:api": "npm run test:api -w server"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

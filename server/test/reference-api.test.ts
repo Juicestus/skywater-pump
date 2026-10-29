@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -13,10 +14,10 @@ import { testTraceStore } from './trace-store.js';
 import { getAllReferenceSamples } from '../../client/src/api.js';
 
 test('portal references preserve original pump facts, immutable versions, and full samples', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server | undefined;
   let pumpId: number | undefined;
@@ -32,7 +33,7 @@ test('portal references preserve original pump facts, immutable versions, and fu
         await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId));
         await db.delete(pumps).where(eq(pumps.id, pumpId));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   const tag = `REF-${randomUUID()}`;

@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -13,10 +14,10 @@ import { testTraceStore } from './trace-store.js';
 import { getAllSamples } from '../../client/src/api.js';
 
 test('paged discovery, latest summaries, cycle lookup, and complete selected traces', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server | undefined;
   let pumpIds: number[] = [];
@@ -27,7 +28,7 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
         await db.delete(dispenses).where(inArray(dispenses.pumpId, pumpIds));
         await db.delete(pumps).where(inArray(pumps.id, pumpIds));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   const tag = `READ-${randomUUID()}`;

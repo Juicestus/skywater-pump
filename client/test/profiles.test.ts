@@ -124,7 +124,7 @@ test('recorded trace units reach axes and readings without relabeling or convert
   assert.equal(formatValue(2, 'pressure', 'bar'), '2.00 bar')
   assert.equal(axisLabel({ axis: 'position', unit: null }), 'Position (unit not recorded)')
   assert.equal(formatValue(0.5, 'position', null), '0.500 (unit not recorded)')
-  assert.equal(axisLabel({ axis: 'position', unit: 'fraction of stroke' }), 'Position (fraction of stroke)')
+  assert.equal(axisLabel({ axis: 'position', unit: 'fraction of stroke' }), 'Position (frac. of stroke)')
 })
 
 test('incompatible units use separate scales instead of sharing a mislabeled axis', () => {
@@ -134,7 +134,7 @@ test('incompatible units use separate scales instead of sharing a mislabeled axi
     { axis: 'position', unit: 'fraction of stroke' }, { axis: 'position', unit: null },
   ])
   assert.deepEqual(axes.map((axis) => axis.label), [
-    'Pressure (psi)', 'Pressure (bar)', 'Position (ml)', 'Position (fraction of stroke)', 'Position (unit not recorded)',
+    'Pressure (psi)', 'Pressure (bar)', 'Position (ml)', 'Position (frac. of stroke)', 'Position (unit not recorded)',
   ])
   assert.equal(new Set(axes.map((axis) => axis.key)).size, 5)
   assert.notEqual(scaleKey({ axis: 'pressure', unit: null }), scaleKey({ axis: 'pressure', unit: 'unit not recorded' }))

@@ -13,7 +13,10 @@ export interface TraceAxis {
 
 // Different recorded units must never share one numeric scale without a conversion.
 export const scaleKey = ({ axis, unit }: TraceAxis) => JSON.stringify([axis, unit])
-export const axisLabel = ({ axis, unit }: TraceAxis) => `${AXES[axis].label} (${unit ?? 'unit not recorded'})`
+// Shorter display names for long units the bridge reports; scale keys still use the raw unit.
+const UNIT_LABELS: Record<string, string> = { 'fraction of stroke': 'frac. of stroke' }
+const unitLabel = (unit: string) => UNIT_LABELS[unit] ?? unit
+export const axisLabel = ({ axis, unit }: TraceAxis) => `${AXES[axis].label} (${unit === null ? 'unit not recorded' : unitLabel(unit)})`
 
 export function axesFor(lines: TraceAxis[]) {
   const unique = new Map<string, TraceAxis>()
@@ -23,5 +26,7 @@ export function axesFor(lines: TraceAxis[]) {
   }))
 }
 
+export const formatNumber = (value: number, axis: ChartAxis) => value.toFixed(AXES[axis].places)
+export const formatUnit = (unit: string | null) => unit === null ? '(unit not recorded)' : unitLabel(unit)
 export const formatValue = (value: number, axis: ChartAxis, unit: string | null) =>
-  `${value.toFixed(AXES[axis].places)} ${unit ?? '(unit not recorded)'}`
+  `${formatNumber(value, axis)} ${formatUnit(unit)}`

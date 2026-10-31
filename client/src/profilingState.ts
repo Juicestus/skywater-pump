@@ -32,11 +32,19 @@ export function profileLetter(index: number): string {
 
 type Action = { type: 'base'; profile: Profile }
   | { type: 'add'; selection: ReferenceSelection }
+  | { type: 'replace'; key: number; profile: Profile }
   | { type: 'toggle' | 'remove'; key: number }
   | { type: 'clear' }
 
 export function profilingReducer(state: ProfilingState, action: Action): ProfilingState {
   if (action.type === 'clear') return initialProfilingState
+  if (action.type === 'replace') {
+    // Swaps a reference's dispense in place, keeping its letter; ignored if that dispense is already listed.
+    const id = action.profile.dispenseId
+    if (id === state.base?.dispenseId || state.references.some((slot) => sourceDispenseId(slot.selection) === id)) return state
+    return { ...state, references: state.references.map((slot) => slot.key === action.key
+      ? { ...slot, selection: { kind: 'dispense', profile: action.profile } } : slot) }
+  }
   if (action.type === 'base') return {
     ...state, base: action.profile,
     references: state.references.filter((slot) => sourceDispenseId(slot.selection) !== action.profile.dispenseId),

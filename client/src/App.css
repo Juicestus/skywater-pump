@@ -380,6 +380,15 @@
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
+/* Row of counts under the Add Last button */
+.last-n-pop {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+}
+.last-n-pop button { min-width: 36px; padding: 4px 8px; font-size: 14px; }
+
 .add-menu-search {
   display: block;
   width: calc(100% - 16px);
@@ -439,22 +448,18 @@
   }
 }
 
-/* Checkboxes under the table, each with its line style; pick which traces the graph plots */
-.trace-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 16px 0 0;
-  padding: 0;
-  border: none;
+/* Trace column headers double as checkboxes, each with its line style; pick which traces the graph plots */
+.profile-table .trace-toggle label {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 4px 6px;
+  cursor: pointer;
 
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 14px;
-    color: var(--text-h);
-    cursor: pointer;
+  /* Line style sits on its own row under the checkbox and name, flush right like the readings */
+  .line-swatch {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 
   input {
@@ -464,7 +469,11 @@
   }
 }
 
-/* Trace graph under the radio buttons; uPlot draws into it */
+/* Unplotted trace columns stay in place but fade back */
+.profile-table .trace-off { opacity: 0.45; }
+.profile-table td.trace-off { min-width: 0; }
+
+/* Trace graph under the profile table; uPlot draws into it */
 .profile-chart {
   position: relative;
   margin-top: 12px;
@@ -556,7 +565,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--text-h);
 
   th,
@@ -567,6 +576,12 @@
     border-bottom: 1px solid var(--grid);
     text-align: left;
     white-space: nowrap;
+  }
+
+  /* Data rows are tighter than the header */
+  tbody > tr > * {
+    padding: 2px 8px;
+    line-height: 1.2;
   }
 
   thead th {
@@ -649,6 +664,26 @@
       border-color: var(--error);
     }
   }
+}
+
+/* Cycle number in the profile table; opens the dispense history to pick another cycle */
+.profile-cycle {
+  padding: 0;
+  border: none;
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+/* Remove and show/hide share the first column, spaced apart so one isn't pressed for the other;
+   the base row has an empty slot where the eye would be so its trash can lines up */
+.profile-actions {
+  display: grid;
+  grid-template-columns: 26px 26px;
+  gap: 16px;
+  align-items: center;
 }
 
 .profile-remove {
@@ -769,7 +804,7 @@
   flex-wrap: wrap;
 }
 
-.choice-pagination button, .history-heading button, .history-search button, .profile-load-state button {
+.choice-pagination button, .history-heading button, .history-search button, .profile-trace-errors button {
   padding: 4px 8px;
   font-size: 13px;
 }
@@ -787,6 +822,10 @@
 .history-search input { width: 12ch; }
 .history-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
 .history-list button { display: block; padding: 6px 8px; width: 100%; text-align: left; font-size: 13px; }
-.profile-table .profile-load-state { white-space: normal; min-width: 120px; max-width: 300px; font-size: 12px; }
-.profile-cycle, .profile-recorded { display: block; font-size: 11px; color: var(--muted); margin: 2px 0; }
+/* Point count beside the cycle number, and any trace errors under it */
+.profile-table .profile-load-state { margin-left: 6px; font-size: 12px; color: var(--text-h); }
+.profile-trace-errors { display: block; white-space: normal; max-width: 300px; font-size: 12px; }
+/* Unit under each reading, so the number column stays narrow */
+.profile-unit { display: block; font-size: 11px; color: var(--text-h); line-height: 1.15; }
+.profile-recorded { display: block; font-size: 11px; color: var(--text-h); margin: 0; line-height: 1.15; }
 .trace-error { color: var(--error); }

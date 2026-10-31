@@ -588,6 +588,95 @@
 }
 .dispense-picker-pop .add-menu-list button:disabled { color: var(--muted); }
 .dispense-picker-pop .choice-pagination { justify-content: center; }
+.profile-add-actions { display: flex; gap: 4px; }
+
+/* Row of counts under an Add Last button */
+.last-n-pop {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+}
+.last-n-pop button { min-width: 36px; padding: 4px 8px; font-size: 14px; }
+
+/* Export Data: pump, options, download, then a preview of what's in range */
+.export-pump {
+  margin: -8px 0 16px;
+  color: var(--muted);
+
+  small {
+    margin-left: 12px;
+    font-size: 13px;
+  }
+}
+
+.export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+  font-size: 14px;
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 0;
+    padding: 8px 12px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  legend {
+    padding: 0 4px;
+    color: var(--muted);
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  small { color: var(--muted); }
+}
+
+.export-invalid { color: var(--error); }
+
+/* Quick ranges on their own line under From/To; the one last picked stays lit */
+.export-presets {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 6px;
+
+  button { padding: 4px 8px; font-size: 13px; }
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-bg);
+  }
+}
+
+.export-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  button { padding: 6px 12px; font-size: 14px; }
+}
+
+.export-preview h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.export-preview-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
 
 .profile-table {
   width: 100%;
@@ -695,14 +784,9 @@
 }
 
 /* Cycle number in the profile table; opens the dispense history to pick another cycle */
+/* Cycle number in its line's chart color */
 .profile-cycle {
-  padding: 0;
-  border: none;
-  font: inherit;
-  color: var(--accent);
-  background: none;
-  text-decoration: underline dotted;
-  cursor: pointer;
+  color: var(--series);
 }
 
 /* Remove and show/hide share the first column, spaced apart so one isn't pressed for the other;

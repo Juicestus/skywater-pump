@@ -1,29 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getDispenses } from './api'
 import { toProfile, type Profile, type Pump } from './profiles'
+import { queryClient } from './queryClient'
 
-// Condensed dispense history in a bubble. The bubble is fixed to the viewport so a scrolling table can't clip it.
-export function DispensePicker({ pump, isListed, onPick, icon, text }: {
-  pump: Pump
-  isListed: (id: number) => boolean
-  onPick: (profile: Profile) => void
-  icon: ReactNode
-  text: string
-}) {
+// A bubble under its button, fixed to the viewport so a scrolling table can't clip it. Presses outside, Escape,
+// focus leaving, and any scroll or resize that would move the button out from under it all close it.
+// `reset` clears the bubble's own fields; it runs as the bubble opens, so each opening starts fresh.
+function useBubble(reset: () => void = () => {}) {
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null)
-  const [cycle, setCycle] = useState('')
-  const [searchCycle, setSearchCycle] = useState<number | undefined>()
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined])
-  const menuRef = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   const open = anchor !== null
-  const cursor = cursors[cursors.length - 1]
-  const close = () => { setAnchor(null); setCycle(''); setSearchCycle(undefined); setCursors([undefined]) }
-  // Presses outside, and any scroll or resize that would move the button out from under the bubble, close it.
+  const close = () => setAnchor(null)
   useEffect(() => {
     if (!open) return
+    const close = () => setAnchor(null)
     const outside = (event: Event) => {
-      if (!(event.target instanceof Node && menuRef.current?.contains(event.target))) close()
+      if (!(event.target instanceof Node && ref.current?.contains(event.target))) close()
     }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('scroll', outside, true)
@@ -34,6 +27,38 @@ export function DispensePicker({ pump, isListed, onPick, icon, text }: {
       window.removeEventListener('resize', close)
     }
   }, [open])
+  return {
+    open, close,
+    style: anchor ? { position: 'fixed', top: anchor.top, left: anchor.left } as const : undefined,
+    toggle: (event: MouseEvent<HTMLButtonElement>) => {
+      event.currentTarget.focus()
+      if (open) { close(); return }
+      const rect = event.currentTarget.getBoundingClientRect()
+      reset()
+      setAnchor({ top: rect.bottom + 4, left: rect.left })
+    },
+    container: {
+      ref, className: 'add-menu',
+      onBlur: (event: React.FocusEvent) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close() },
+      onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Escape') close() },
+    },
+  }
+}
+
+// Condensed dispense history in a bubble.
+export function DispensePicker({ pump, isListed, onPick, icon, text }: {
+  pump: Pump
+  isListed: (id: number) => boolean
+  onPick: (profile: Profile) => void
+  icon: ReactNode
+  text: string
+}) {
+  const [cycle, setCycle] = useState('')
+  const [searchCycle, setSearchCycle] = useState<number | undefined>()
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined])
+  const bubble = useBubble(() => { setCycle(''); setSearchCycle(undefined); setCursors([undefined]) })
+  const { open, close } = bubble
+  const cursor = cursors[cursors.length - 1]
   useEffect(() => {
     const timer = setTimeout(() => { setSearchCycle(cycle === '' ? undefined : Number(cycle)); setCursors([undefined]) }, 200)
     return () => clearTimeout(timer)
@@ -46,21 +71,13 @@ export function DispensePicker({ pump, isListed, onPick, icon, text }: {
   const busy = history.isFetching || (cycle === '' ? undefined : Number(cycle)) !== searchCycle
 
   return (
-    <div ref={menuRef} className="add-menu"
-      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close() }}
-      onKeyDown={(event) => { if (event.key === 'Escape') close() }}>
+    <div {...bubble.container}>
       <button type="button" className="text-button" aria-haspopup="menu" aria-expanded={open}
-        aria-label={`${text} from ${pump.serial}`}
-        onClick={(event) => {
-          event.currentTarget.focus()
-          if (open) { close(); return }
-          const rect = event.currentTarget.getBoundingClientRect()
-          setAnchor({ top: rect.bottom + 4, left: rect.left })
-        }}>
+        aria-label={`${text} from ${pump.serial}`} onClick={bubble.toggle}>
         {icon}{text}
       </button>
-      {anchor && (
-        <div className="add-menu-pop dispense-picker-pop" style={{ position: 'fixed', top: anchor.top, left: anchor.left }}>
+      {open && (
+        <div className="add-menu-pop dispense-picker-pop" style={bubble.style}>
           <input type="number" className="add-menu-search" placeholder="Cycle number…" min={0} step={1}
             aria-label={`Search cycles of ${pump.serial}`} autoFocus value={cycle}
             onChange={(event) => setCycle(event.target.value)} />
@@ -85,11 +102,33 @@ export function DispensePicker({ pump, isListed, onPick, icon, text }: {
           <div className="choice-pagination">
             <button type="button" disabled={cursors.length === 1 || busy}
               onClick={() => setCursors((current) => current.slice(0, -1))}>‹ Newer 10</button>
+            {/* Goes back to the server for this page, ignoring the cache, so dispenses recorded since it loaded
+                show up; every other cached page of this pump's history is marked stale too. */}
+            <button type="button" disabled={busy}
+              onClick={() => void queryClient.invalidateQueries({ queryKey: ['history', pump.id] })}>
+              {history.isFetching ? 'Refreshing…' : 'Refresh'}</button>
             <button type="button" disabled={!history.data?.nextCursor || busy}
               onClick={() => setCursors((current) => [...current, history.data!.nextCursor!])}>Older 10 ›</button>
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// Adds the pump's newest dispenses in one go; the count is picked from a row of buttons in a bubble.
+export function AddLastMenu({ pump, icon, onAdd }: { pump: Pump; icon: ReactNode; onAdd: (count: number) => void }) {
+  const bubble = useBubble()
+  return (
+    <div {...bubble.container}>
+      <button type="button" className="text-button" aria-haspopup="menu" aria-expanded={bubble.open}
+        aria-label={`Add last dispenses from ${pump.serial}`} onClick={bubble.toggle}>
+        {icon}Add Last...
+      </button>
+      {bubble.open && <div className="add-menu-pop last-n-pop" role="menu" style={bubble.style}>
+        {[1, 5, 10, 50, 100].map((count) => <button key={count} type="button" role="menuitem"
+          onMouseDown={(event) => event.preventDefault()} onClick={() => { bubble.close(); onAdd(count) }}>{count}</button>)}
+      </div>}
     </div>
   )
 }

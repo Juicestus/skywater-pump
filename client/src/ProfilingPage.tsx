@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useReducer, useState, type CSSProperties } from 'react'
-import { getDispenses, type Dispense, type ReferenceVersion } from './api'
+import { getDispenses, type Dispense, type DispenseSummary, type ReferenceVersion } from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { DispenseHistory } from './DispenseHistory'
-import { DispensePicker } from './DispensePicker'
+import { AddLastMenu, DispensePicker } from './DispensePicker'
 import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
 import { initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
@@ -28,6 +28,14 @@ function PlusIcon() {
   </svg>
 }
 
+function HourglassIcon() {
+  return <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true" fill="none">
+    <path d="M3.5 1.5h9M3.5 14.5h9M4.5 1.5v2.5L7 8l-2.5 4v2.5M11.5 1.5v2.5L9 8l2.5 4v2.5"
+      stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M6 13.5h4L8 11z" fill="currentColor" />
+  </svg>
+}
+
 function TrashIcon() {
   return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none">
     <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.75 9.5h6.5L12 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -42,9 +50,9 @@ function EyeIcon({ open }: { open: boolean }) {
   </svg>
 }
 
-function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onCycle, onHover, onRetry }: {
+function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onHover, onRetry }: {
   slot: ProfileSlot; record?: Dispense; status?: TraceState; readings: { value: string; unit: string; off: boolean }[]
-  onToggle: () => void; onRemove: () => void; onCycle: () => void
+  onToggle: () => void; onRemove: () => void
   onHover: (hovered: boolean) => void; onRetry: () => void
 }) {
   const base = slot.letter === 'Base'
@@ -67,9 +75,8 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onCycl
     <td className="profile-name">{selected.kind === 'saved' ? `${selected.reference.name} · v${selected.version.versionNumber}` : profile!.pump.name}
       <small className="profile-recorded">{serial}</small>
     </td>
-    <td title={`Stored dispense #${sourceDispenseId(selected)}`}>{profile
-      ? <button type="button" className="profile-cycle" title="Choose another cycle" onClick={onCycle}>{profile.cycleNumber}</button>
-      : source!.cycleNumber}
+    <td title={`Stored dispense #${sourceDispenseId(selected)}`}>
+      <span className="profile-cycle">{profile ? profile.cycleNumber : source!.cycleNumber}</span>
       <span className="profile-load-state" aria-live="polite">
         {slot.hidden ? 'Hidden' : status?.loading ? 'Loading…' : status?.missing ? 'No selected channels' : status?.pointCount ? `${status.pointCount.toLocaleString()} data pts` : ''}
       </span>
@@ -95,7 +102,8 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
   const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
   const [cursorTime, setCursorTime] = useState<number | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  // Row whose cycle is being changed from the Cycle column; only dispense rows have a pump to pick from.
+  // Row whose cycle is being changed with the full dispense history. Nothing opens it right now (the Cycle column
+  // used to); kept in case it comes back.
   const [cycleSlot, setCycleSlot] = useState<{ key: number; pump: Pump } | null>(null)
   const [error, setError] = useState('')
 
@@ -142,21 +150,20 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
   }), [rows, traces, native.loaded, saved.loaded])
 
   const isListed = (id: number) => state.base?.dispenseId === id || state.references.some((slot) => sourceDispenseId(slot.selection) === id)
-  // Adds the pump's newest dispense that isn't already in the list, paging back through its history as needed.
-  const addLatest = async (picked: Pump) => {
+  // Adds the pump's newest `count` dispenses that aren't already in the list, paging back through its history as needed.
+  const addNewest = async (picked: Pump, count = 1) => {
     setCycleSlot(null)
     try {
+      const found: DispenseSummary[] = []
       let cursor: string | undefined
       do {
-        const page = await getDispenses(picked.id, { limit: 25, cursor })
-        const dispense = page.items.find((item) => !isListed(item.id))
-        if (dispense) {
-          dispatch({ type: 'add', selection: { kind: 'dispense', profile: toProfile(dispense, picked) } }); setError('')
-          return
-        }
+        const page = await getDispenses(picked.id, { limit: Math.min(200, count + 25), cursor })
+        found.push(...page.items.filter((item) => !isListed(item.id)).slice(0, count - found.length))
         cursor = page.nextCursor ?? undefined
-      } while (cursor)
-      setError(`No more dispenses to add for ${picked.serial}.`)
+      } while (cursor && found.length < count)
+      if (found.length === 0) { setError(`No more dispenses to add for ${picked.serial}.`); return }
+      for (const dispense of found) dispatch({ type: 'add', selection: { kind: 'dispense', profile: toProfile(dispense, picked) } })
+      setError('')
     } catch (cause) {
       setError(`Could not load dispenses for ${picked.serial}: ${cause instanceof Error ? cause.message : cause}`)
     }
@@ -215,10 +222,6 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
                   : { value: formatNumber(value, option.axis), unit: formatUnit(trace!.unit), off }
               })}
               onToggle={() => dispatch({ type: 'toggle', key: slot.key })}
-              onCycle={() => {
-                if (slot.selection.kind !== 'dispense') return
-                setCycleSlot({ key: slot.key, pump: slot.selection.profile.pump })
-              }}
               onRemove={() => {
                 if (slot.letter === 'Base') dispatch({ type: 'clear' })
                 else dispatch({ type: 'remove', key: slot.key })
@@ -229,8 +232,11 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
             {group.pump && <tr className="profile-add-dispense">
               <td /><td />
               <td colSpan={TRACE_OPTIONS.length + 3}>
-                <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
-                  onPick={(profile) => dispatch({ type: 'add', selection: { kind: 'dispense', profile } })} />
+                <div className="profile-add-actions">
+                  <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
+                    onPick={(profile) => dispatch({ type: 'add', selection: { kind: 'dispense', profile } })} />
+                  <AddLastMenu pump={group.pump} icon={<HourglassIcon />} onAdd={(count) => void addNewest(group.pump!, count)} />
+                </div>
               </td><td />
             </tr>}
           </Fragment>)}</tbody>
@@ -238,7 +244,7 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
           {/* Last row of the list, outside the scroller so its dropdown isn't clipped */}
           <div className="profile-add-row">
             <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} text="Add References" kind="pump" disabled={false}
-              onPick={(choice) => { if (choice.pump) void addLatest(choice.pump) }} />
+              onPick={(choice) => { if (choice.pump) void addNewest(choice.pump) }} />
           </div>
         </div>
         <ProfileChart lines={lines} emptyText={traces.length === 0 ? 'Trace Not Selected' :

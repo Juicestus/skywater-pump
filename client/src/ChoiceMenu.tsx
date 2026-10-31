@@ -79,6 +79,15 @@ export function ChoiceMenu({ label, icon, text, kind, disabled, onPick, children
             aria-label={`Search: ${label}`} autoFocus value={query}
             onChange={(event) => { setQuery(event.target.value); setCursors([undefined]) }}
             onKeyDown={(event) => {
+              // Shh. See espresso.ts.
+              if (event.key === 'Enter' && kind === 'pump' && query.trim().toLowerCase() === 'coffee') {
+                event.preventDefault()
+                void import('./espresso').then(({ espressoPump }) => {
+                  const pump = toPump(espressoPump)
+                  pick({ value: String(pump.id), label: `${pump.serial} · ${pump.name}`, pump })
+                })
+                return
+              }
               if (event.key === 'Enter' && !busy && result.data?.items[0]) {
                 event.preventDefault(); pick(result.data.items[0])
               }

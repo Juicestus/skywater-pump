@@ -5,6 +5,7 @@ import { toPump } from './profiles'
 import { DEMO_MODE, getPump, getDispenses} from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
+import { ExportDataPage } from './ExportDataPage'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
@@ -63,10 +64,6 @@ function StatusPage() {
 
 function ConfirmPage() {
   return <h1>Confirm</h1>
-}
-
-function ExportDataPage() {
-  return <h1>Export Data</h1>
 }
 
 const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {

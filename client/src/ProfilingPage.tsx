@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
-import type { Dispense, ReferenceVersion } from './api'
+import { Fragment, useMemo, useReducer, useState, type CSSProperties } from 'react'
+import { getDispenses, type Dispense, type ReferenceVersion } from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { DispenseHistory } from './DispenseHistory'
+import { DispensePicker } from './DispensePicker'
 import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
-import { initialProfilingState, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
+import { initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
 import { readingAt, toProfile, type FullTrace, type Pump, type TraceName } from './profiles'
 import { formatNumber, formatUnit, type ChartAxis } from './chartAxes'
@@ -17,20 +18,13 @@ const TRACE_OPTIONS: { value: TraceName; label: string; column: string; axis: Ch
   { value: 'fillPosition', label: 'Fill Position', column: 'Fill Pos.', axis: 'position', dash: [8, 3, 2, 3] },
 ]
 const COLORS = ['#2f5f9e', '#d1603d', '#3f8f5a', '#b33a6b', '#7a5ab8', '#a07a1c', '#2a8c99', '#8c4a2f', '#c23b3b', '#76862a']
-const colorFor = (letter: string) => COLORS[(letter === 'Base' ? 0 : [...letter].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)) % COLORS.length]
+const colorFor = (color: number) => COLORS[color % COLORS.length]
+type ProfileSlot = ReferenceSlot & { letter: string }
 type TraceState = { loading: boolean; errors: string[]; missing: boolean; pointCount: number }
 
 function PlusIcon() {
   return <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-  </svg>
-}
-
-function HourglassIcon() {
-  return <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true" fill="none">
-    <path d="M3.5 1.5h9M3.5 14.5h9M4.5 1.5v2.5L7 8l-2.5 4v2.5M11.5 1.5v2.5L9 8l2.5 4v2.5"
-      stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M6 13.5h4L8 11z" fill="currentColor" />
   </svg>
 }
 
@@ -49,7 +43,7 @@ function EyeIcon({ open }: { open: boolean }) {
 }
 
 function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onCycle, onHover, onRetry }: {
-  slot: ReferenceSlot; record?: Dispense; status?: TraceState; readings: { value: string; unit: string; off: boolean }[]
+  slot: ProfileSlot; record?: Dispense; status?: TraceState; readings: { value: string; unit: string; off: boolean }[]
   onToggle: () => void; onRemove: () => void; onCycle: () => void
   onHover: (hovered: boolean) => void; onRetry: () => void
 }) {
@@ -61,7 +55,7 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onCycl
   const serial = source?.pumpSerial ?? profile!.pump.serial
   const recordedAt = source?.triggeredAt ?? profile!.recordedAt
   return <tr className={slot.hidden ? 'profile-hidden' : undefined}
-    style={{ '--series': colorFor(slot.letter) } as CSSProperties}
+    style={{ '--series': colorFor(slot.color) } as CSSProperties}
     onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
     <td><div className="profile-actions">
       <button type="button" className="profile-remove" aria-label={base ? 'Clear base dispense' : `Remove reference ${slot.letter}`}
@@ -77,7 +71,7 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onCycl
       ? <button type="button" className="profile-cycle" title="Choose another cycle" onClick={onCycle}>{profile.cycleNumber}</button>
       : source!.cycleNumber}
       <span className="profile-load-state" aria-live="polite">
-        {slot.hidden ? 'Hidden' : status?.loading ? 'Loading…' : status?.missing ? 'No selected channels' : status?.pointCount ? `${status.pointCount.toLocaleString()} pts` : ''}
+        {slot.hidden ? 'Hidden' : status?.loading ? 'Loading…' : status?.missing ? 'No selected channels' : status?.pointCount ? `${status.pointCount.toLocaleString()} data pts` : ''}
       </span>
       <small className="profile-recorded">{new Date(recordedAt).toLocaleString()}</small>
       {!!status?.errors.length && <span className="profile-trace-errors" role="alert">
@@ -101,33 +95,34 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
   const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
   const [cursorTime, setCursorTime] = useState<number | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  const [history, setHistory] = useState<Pump | null>(null)
   // Row whose cycle is being changed from the Cycle column; only dispense rows have a pump to pick from.
   const [cycleSlot, setCycleSlot] = useState<{ key: number; pump: Pump } | null>(null)
-  const [lastOpen, setLastOpen] = useState(false)
-  const lastMenuRef = useRef<HTMLDivElement>(null)
-  // Any press outside the Add Last menu closes its bubble.
-  useEffect(() => {
-    if (!lastOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!lastMenuRef.current?.contains(event.target as Node)) setLastOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [lastOpen])
   const [error, setError] = useState('')
 
   // The sidebar pump sets the base to its latest dispense, on mount and whenever a pump is picked there.
   const [sidebarPump, setSidebarPump] = useState<Pump | undefined>()
   if (pump && pump !== sidebarPump) {
-    setSidebarPump(pump); setHistory(null); setCycleSlot(null)
+    setSidebarPump(pump); setCycleSlot(null)
     if (pump.latest) { dispatch({ type: 'base', profile: toProfile(pump.latest, pump) }); setError('') }
     else setError('No dispenses recorded for this pump.')
   }
 
-  const rows = useMemo<ReferenceSlot[]>(() => state.base ? [
-    { key: -1, letter: 'Base', selection: { kind: 'dispense', profile: state.base }, hidden: false }, ...state.references,
-  ] : [], [state])
+  // Rows from the same pump sit together, base's pump first, each group ending in its own add-dispense row.
+  // Letters follow that order, so the list always reads A, B, C… whatever was removed.
+  const groups = useMemo(() => {
+    if (!state.base) return []
+    const byKey = new Map<string, { key: string; pump?: Pump; slots: ReferenceSlot[] }>()
+    for (const slot of [{ key: -1, color: 0, selection: { kind: 'dispense', profile: state.base }, hidden: false } satisfies ReferenceSlot, ...state.references]) {
+      const pump = slot.selection.kind === 'dispense' ? slot.selection.profile.pump : undefined
+      const key = pump ? `pump-${pump.id}` : `saved-${slot.key}`
+      const group = byKey.get(key) ?? byKey.set(key, { key, pump, slots: [] }).get(key)!
+      group.slots.push(slot)
+    }
+    let index = 0
+    return [...byKey.values()].map((group) => ({ ...group, slots: group.slots.map((slot): ProfileSlot =>
+      ({ ...slot, letter: slot.key === -1 ? 'Base' : profileLetter(index++) })) }))
+  }, [state])
+  const rows = useMemo(() => groups.flatMap((group) => group.slots), [groups])
   const profiles = useMemo(() => rows.flatMap((row) => row.selection.kind === 'dispense' ? [row.selection.profile] : []), [rows])
   const sampleIds = useMemo(() => new Set(rows.flatMap((row) => row.selection.kind === 'dispense' && !row.hidden ? [row.selection.profile.dispenseId] : [])), [rows])
   const versions = useMemo<ReferenceVersion[]>(() => rows.flatMap((row) => row.selection.kind === 'saved' && !row.hidden ? [row.selection.version] : []), [rows])
@@ -140,13 +135,32 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     return TRACE_OPTIONS.filter((option) => traces.includes(option.value)).flatMap((option) => {
       const trace = row.selection.kind === 'dispense' ? native.loaded[traceKey(row.selection.profile.dispenseId, option.value)] :
         saved.loaded[traceKey(row.selection.version.id, option.value)]
-      return trace ? [{ label: `${row.letter} ${option.label}`, group: row.letter, color: colorFor(row.letter),
+      return trace ? [{ label: `${row.letter} ${option.label}`, group: row.letter, color: colorFor(row.color),
         dash: option.dash, width: row.letter === 'Base' ? 2 : 1.5, axis: option.axis, unit: trace.unit,
         times: trace.times, values: trace.readings }] : []
     })
   }), [rows, traces, native.loaded, saved.loaded])
 
   const isListed = (id: number) => state.base?.dispenseId === id || state.references.some((slot) => sourceDispenseId(slot.selection) === id)
+  // Adds the pump's newest dispense that isn't already in the list, paging back through its history as needed.
+  const addLatest = async (picked: Pump) => {
+    setCycleSlot(null)
+    try {
+      let cursor: string | undefined
+      do {
+        const page = await getDispenses(picked.id, { limit: 25, cursor })
+        const dispense = page.items.find((item) => !isListed(item.id))
+        if (dispense) {
+          dispatch({ type: 'add', selection: { kind: 'dispense', profile: toProfile(dispense, picked) } }); setError('')
+          return
+        }
+        cursor = page.nextCursor ?? undefined
+      } while (cursor)
+      setError(`No more dispenses to add for ${picked.serial}.`)
+    } catch (cause) {
+      setError(`Could not load dispenses for ${picked.serial}: ${cause instanceof Error ? cause.message : cause}`)
+    }
+  }
   const retry = (slot: ReferenceSlot) => {
     const selected = slot.selection
     void queryClient.refetchQueries({ predicate: (query) => query.state.status === 'error' && (
@@ -160,31 +174,12 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     <div className="profiling-title">
       <h1>Profiling</h1>
       <p className="base-indicator"><span>Base dispense</span>
-        <strong style={{ color: colorFor('Base') }}>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'None'}</strong>
+        <strong style={{ color: colorFor(0) }}>{state.base ? `${state.base.pump.serial} · ${state.base.pump.name}` : 'None'}</strong>
         <small>Choose from sidebar</small>
       </p>
     </div>
     {error && <p className="profiles-errors" role="alert">{error}</p>}
     {state.base && <>
-      <div className="references-toolbar">
-        <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} text="Add References" kind="pump" disabled={false}
-          onPick={(choice) => { if (choice.pump) { setHistory(choice.pump); setCycleSlot(null) } }} />
-        <div ref={lastMenuRef} className="add-menu"
-          onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setLastOpen(false) }}
-          onKeyDown={(event) => { if (event.key === 'Escape') setLastOpen(false) }}>
-          <button type="button" className="text-button" aria-haspopup="menu" aria-expanded={lastOpen}
-            onClick={(event) => { event.currentTarget.focus(); setLastOpen((open) => !open) }}>
-            <HourglassIcon />Add Last...
-          </button>
-          {lastOpen && <div className="add-menu-pop last-n-pop" role="menu">
-            {[1, 5, 10, 50, 100].map((n) => <button key={n} type="button" role="menuitem"
-              onMouseDown={(event) => event.preventDefault()} onClick={() => setLastOpen(false)}>{n}</button>)}
-          </div>}
-        </div>
-      </div>
-      {history && <DispenseHistory key={history.id} pump={history} full={false} isListed={isListed} actionLabel="Add reference"
-        onAdd={(profile) => { dispatch({ type: 'add', selection: { kind: 'dispense', profile } }); setHistory(null) }}
-        onClose={() => setHistory(null)} />}
       {cycleSlot && <DispenseHistory key={`cycle-${cycleSlot.key}`} pump={cycleSlot.pump} full={false} isListed={isListed} actionLabel="Use"
         onAdd={(profile) => {
           if (cycleSlot.key === -1) dispatch({ type: 'base', profile })
@@ -193,7 +188,7 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
         }}
         onClose={() => setCycleSlot(null)} />}
       <section className="profiles">
-        <div className="profile-table-wrap"><table className="profile-table">
+        <div className="profile-list"><div className="profile-table-wrap"><table className="profile-table">
           <thead><tr><th scope="col"><span className="visually-hidden">Remove / show</span></th>
             <th scope="col"><span className="visually-hidden">Profile</span></th>
             <th scope="col">Pump / Reference</th><th scope="col">Cycle</th>
@@ -208,33 +203,52 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
             <th scope="col" title="Comparison reported by the pump against its original reference">Pump DC</th>
             <th scope="col">Pump ref.</th>
           </tr></thead>
-          <tbody>{rows.map((slot) => <ProfileRow key={slot.key} slot={slot}
-            record={slot.selection.kind === 'dispense' ? native.records[slot.selection.profile.dispenseId] : undefined}
-            status={slot.selection.kind === 'dispense' ? native.states[slot.selection.profile.dispenseId] : saved.states[slot.selection.version.id]}
-            readings={TRACE_OPTIONS.map((option) => {
-              const off = !traces.includes(option.value)
-              const trace = off ? undefined : loadedTrace(slot, option.value)
-              const value = cursorTime === null ? undefined : readingAt(trace, cursorTime)
-              return value === undefined ? { value: '—', unit: '', off }
-                : { value: formatNumber(value, option.axis), unit: formatUnit(trace!.unit), off }
-            })}
-            onToggle={() => dispatch({ type: 'toggle', key: slot.key })}
-            onCycle={() => {
-              if (slot.selection.kind !== 'dispense') return
-              setCycleSlot({ key: slot.key, pump: slot.selection.profile.pump }); setHistory(null)
-            }}
-            onRemove={() => {
-              if (slot.letter === 'Base') { dispatch({ type: 'clear' }); setHistory(null) }
-              else dispatch({ type: 'remove', key: slot.key })
-              if (cycleSlot?.key === slot.key || slot.letter === 'Base') setCycleSlot(null)
-              setHovered(null)
-            }}
-            onHover={(value) => setHovered((current) => value ? slot.letter : current === slot.letter ? null : current)} onRetry={() => retry(slot)} />)}</tbody>
+          <tbody>{groups.map((group) => <Fragment key={group.key}>
+            {group.slots.map((slot) => <ProfileRow key={slot.key} slot={slot}
+              record={slot.selection.kind === 'dispense' ? native.records[slot.selection.profile.dispenseId] : undefined}
+              status={slot.selection.kind === 'dispense' ? native.states[slot.selection.profile.dispenseId] : saved.states[slot.selection.version.id]}
+              readings={TRACE_OPTIONS.map((option) => {
+                const off = !traces.includes(option.value)
+                const trace = off ? undefined : loadedTrace(slot, option.value)
+                const value = cursorTime === null ? undefined : readingAt(trace, cursorTime)
+                return value === undefined ? { value: '—', unit: '', off }
+                  : { value: formatNumber(value, option.axis), unit: formatUnit(trace!.unit), off }
+              })}
+              onToggle={() => dispatch({ type: 'toggle', key: slot.key })}
+              onCycle={() => {
+                if (slot.selection.kind !== 'dispense') return
+                setCycleSlot({ key: slot.key, pump: slot.selection.profile.pump })
+              }}
+              onRemove={() => {
+                if (slot.letter === 'Base') dispatch({ type: 'clear' })
+                else dispatch({ type: 'remove', key: slot.key })
+                if (cycleSlot?.key === slot.key || slot.letter === 'Base') setCycleSlot(null)
+                setHovered(null)
+              }}
+              onHover={(value) => setHovered((current) => value ? slot.letter : current === slot.letter ? null : current)} onRetry={() => retry(slot)} />)}
+            {group.pump && <tr className="profile-add-dispense">
+              <td /><td />
+              <td colSpan={TRACE_OPTIONS.length + 3}>
+                <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
+                  onPick={(profile) => dispatch({ type: 'add', selection: { kind: 'dispense', profile } })} />
+              </td><td />
+            </tr>}
+          </Fragment>)}</tbody>
         </table></div>
+          {/* Last row of the list, outside the scroller so its dropdown isn't clipped */}
+          <div className="profile-add-row">
+            <ChoiceMenu label="Add reference profile" icon={<PlusIcon />} text="Add References" kind="pump" disabled={false}
+              onPick={(choice) => { if (choice.pump) void addLatest(choice.pump) }} />
+          </div>
+        </div>
         <ProfileChart lines={lines} emptyText={traces.length === 0 ? 'Trace Not Selected' :
           [...Object.values(native.states), ...Object.values(saved.states)].some((status) => status.loading) ? 'Loading profiles…' : 'No trace data'}
           highlight={rows.some((row) => row.letter === hovered && !row.hidden) ? hovered : null} onCursor={setCursorTime} />
       </section>
     </>}
+    {/* Keep the empty chart frame up so a cleared page isn't blank */}
+    {!state.base && <section className="profiles">
+      <ProfileChart lines={[]} emptyText="Base Not Selected" emptyHint="Choose from sidebar" highlight={null} onCursor={setCursorTime} />
+    </section>}
   </div>
 }

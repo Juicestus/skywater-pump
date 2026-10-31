@@ -158,7 +158,8 @@ function App() {
               {item}
             </button>
           ))}
-          <PumpPicker pump={pump} onPick={setPump} />
+          {/* A fresh object, so picking the pump that's already chosen still counts as a pick (e.g. to restore a cleared base) */}
+          <PumpPicker pump={pump} onPick={(picked) => setPump({ ...picked })} />
         </nav>
 
         <main className="dashboard-main">

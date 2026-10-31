@@ -6,7 +6,8 @@ export type ReferenceSelection = { kind: 'dispense'; profile: Profile }
 
 export interface ReferenceSlot {
   key: number
-  letter: string
+  // Index into the chart palette, kept for the slot's lifetime; the base is 0. Letters are assigned by list position instead.
+  color: number
   selection: ReferenceSelection
   hidden: boolean
 }
@@ -39,7 +40,7 @@ type Action = { type: 'base'; profile: Profile }
 export function profilingReducer(state: ProfilingState, action: Action): ProfilingState {
   if (action.type === 'clear') return initialProfilingState
   if (action.type === 'replace') {
-    // Swaps a reference's dispense in place, keeping its letter; ignored if that dispense is already listed.
+    // Swaps a reference's dispense in place, keeping its color; ignored if that dispense is already listed.
     const id = action.profile.dispenseId
     if (id === state.base?.dispenseId || state.references.some((slot) => sourceDispenseId(slot.selection) === id)) return state
     return { ...state, references: state.references.map((slot) => slot.key === action.key
@@ -56,10 +57,10 @@ export function profilingReducer(state: ProfilingState, action: Action): Profili
     if (existing) return existing.selection.kind === 'dispense' && action.selection.kind === 'saved'
       ? { ...state, references: state.references.map((slot) => slot.key === existing.key ? { ...slot, selection: action.selection } : slot) }
       : state
-    let index = 0
-    while (state.references.some((slot) => slot.letter === profileLetter(index))) index += 1
+    let color = 1
+    while (state.references.some((slot) => slot.color === color)) color += 1
     return { ...state, nextKey: state.nextKey + 1, references: [...state.references, {
-      key: state.nextKey, letter: profileLetter(index), selection: action.selection, hidden: false,
+      key: state.nextKey, color, selection: action.selection, hidden: false,
     }] }
   }
   return { ...state, references: action.type === 'remove'

@@ -604,14 +604,18 @@
 .dispense-picker-pop .choice-pagination { justify-content: center; }
 .profile-add-actions { display: flex; align-items: center; gap: 4px; }
 
-/* Row of counts under an Add Last button */
+/* Row of counts under an Add Last button, then a field for any other count */
 .last-n-pop {
   display: flex;
   gap: 4px;
   min-width: 0;
   padding: 4px;
+
+  > div, > form { display: flex; gap: 4px; }
 }
 .last-n-pop button { min-width: 36px; padding: 4px 8px; font-size: 14px; }
+.last-n-pop button:disabled { opacity: 0.45; cursor: not-allowed; }
+.last-n-pop input { width: 8ch; padding: 4px 8px; font-size: 14px; }
 
 /* Export Data: pump, options, download, then a preview of what's in range */
 .export-pump {

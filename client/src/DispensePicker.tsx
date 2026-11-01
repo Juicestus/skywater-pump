@@ -116,18 +116,29 @@ export function DispensePicker({ pump, isListed, onPick, icon, text }: {
   )
 }
 
-// Adds the pump's newest dispenses in one go; the count is picked from a row of buttons in a bubble.
+// Adds the pump's newest dispenses in one go; the count is picked from a row of buttons in a bubble, or typed in.
 export function AddLastMenu({ pump, icon, onAdd }: { pump: Pump; icon: ReactNode; onAdd: (count: number) => void }) {
-  const bubble = useBubble()
+  const [typed, setTyped] = useState('')
+  const bubble = useBubble(() => setTyped(''))
+  const count = Number(typed)
+  const valid = typed !== '' && Number.isSafeInteger(count) && count > 0
+  const add = (count: number) => { bubble.close(); onAdd(count) }
   return (
     <div {...bubble.container}>
       <button type="button" className="text-button" aria-haspopup="menu" aria-expanded={bubble.open}
         aria-label={`Add last dispenses from ${pump.serial}`} onClick={bubble.toggle}>
         {icon}Add Last...
       </button>
-      {bubble.open && <div className="add-menu-pop last-n-pop" role="menu" style={bubble.style}>
-        {[1, 5, 10, 50, 100].map((count) => <button key={count} type="button" role="menuitem"
-          onMouseDown={(event) => event.preventDefault()} onClick={() => { bubble.close(); onAdd(count) }}>{count}</button>)}
+      {bubble.open && <div className="add-menu-pop last-n-pop" style={bubble.style}>
+        <div role="menu" aria-label="Number of dispenses">
+          {[1, 5, 10].map((count) => <button key={count} type="button" role="menuitem"
+            onMouseDown={(event) => event.preventDefault()} onClick={() => add(count)}>{count}</button>)}
+        </div>
+        <form onSubmit={(event) => { event.preventDefault(); if (valid) add(count) }}>
+          <input type="number" min={1} step={1} placeholder="Other" value={typed}
+            aria-label={`Number of dispenses to add from ${pump.serial}`} onChange={(event) => setTyped(event.target.value)} />
+          <button type="submit" disabled={!valid}>Add</button>
+        </form>
       </div>}
     </div>
   )

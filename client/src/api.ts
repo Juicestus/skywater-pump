@@ -129,6 +129,12 @@ async function withRequestSlot<T>(signal: AbortSignal | undefined, run: () => Pr
 
 async function get<T>(path: string, query: Query = {}, signal?: AbortSignal): Promise<T> {
   signal?.throwIfAborted()
+  // Database IDs are positive; a negative one belongs to the easter egg in espresso.ts.
+  if (/\/-\d/.test(path)) {
+    const { espressoGet } = await import('./espresso')
+    signal?.throwIfAborted()
+    return espressoGet(path, query) as T
+  }
   if (DEMO_MODE) {
     const { mockGet } = await import('./mockApi')
     signal?.throwIfAborted()

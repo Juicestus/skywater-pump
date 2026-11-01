@@ -1,9 +1,11 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import './App.css'
 import type { Pump } from './profiles'
-import { DEMO_MODE } from './api'
+import { toPump } from './profiles'
+import { DEMO_MODE, getPump, getDispenses} from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
+import { ExportDataPage } from './ExportDataPage'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
@@ -16,14 +18,13 @@ const QUICK_ACTIONS = [
   '(1) Dispense',
 ] as const
 
-function PumpPicker() {
-  const [pump, setPump] = useState<Pump | undefined>()
+function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => void }) {
   return (
     <section className="pump-side">
       <span className="pump-side-label">Pump</span>
       <ChoiceMenu label="Choose pump" kind="pump" sidebar disabled={false}
         icon={<span>{pump ? `${pump.serial} · ${pump.name}` : 'Search pumps…'}</span>}
-        onPick={(choice) => setPump(choice.pump)} />
+        onPick={(choice) => { if (choice.pump) onPick(choice.pump) }} />
     </section>
   )
 }
@@ -65,11 +66,7 @@ function ConfirmPage() {
   return <h1>Confirm</h1>
 }
 
-function ExportDataPage() {
-  return <h1>Export Data</h1>
-}
-
-const PAGES: Record<Page, () => ReactElement> = {
+const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {
   Status: StatusPage,
   Profiling: ProfilingPage,
   Confirm: ConfirmPage,
@@ -78,7 +75,43 @@ const PAGES: Record<Page, () => ReactElement> = {
 
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [page, setPage] = useState<Page>('Status')
+  // const [page, setPage] = useState<Page>('Status')
+  const[page, setPage] =
+  useState<Page>(() => {
+    const p = new
+    URLSearchParams(location.search).get('page')
+    return NAV_ITEMS.includes(p as Page) ? (p as Page) : 'Status'
+  })
+  const [pump, setPump] = useState<Pump | undefined>()
+  const [initialPumpId] = useState(() => Number(new URLSearchParams(location.search).get('pump')))
+
+  //write the URL when state changes
+  useEffect(() => {
+    const params = new
+    URLSearchParams(location.search)
+    params.set('page', page)
+    if (pump) params.set('pump', String(pump.id))
+    else params.delete('pump') 
+    history.replaceState(null, '', `?${params}`)
+  }, [page, pump])
+  // Restore the pump from the URL on load
+  useEffect(() => {
+    if (!initialPumpId) return
+    const controller = new AbortController()
+
+    async function restore() {
+      const [p, dispenses] = await Promise.all([
+        getPump(initialPumpId, controller.signal),
+        getDispenses(initialPumpId, { limit: 1 }, controller.signal),
+      ])
+      const latest = dispenses.items[0] ?? null
+      setPump(toPump({ ...p, latestDispense: latest }))
+    }
+
+    restore().catch(() => {})
+    return () => controller.abort()
+  }, [initialPumpId])
+
   const PageContent = PAGES[page]
   return (
       <div className="dashboard">
@@ -122,7 +155,8 @@ function App() {
               {item}
             </button>
           ))}
-          <PumpPicker />
+          {/* A fresh object, so picking the pump that's already chosen still counts as a pick (e.g. to restore a cleared base) */}
+          <PumpPicker pump={pump} onPick={(picked) => setPump({ ...picked })} />
         </nav>
 
         <main className="dashboard-main">
@@ -131,7 +165,7 @@ function App() {
               Demo mode · Showing sample data. <a href="?">Use database</a>
             </p>
           )}
-          <PageContent />
+          <PageContent pump={pump} />
         </main>
       </div>
   )

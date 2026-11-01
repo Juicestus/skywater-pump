@@ -9,15 +9,15 @@ export interface Choice {
   pump?: Pump
 }
 
-export function ChoiceMenu({ label, icon, kind, disabled, onPick, children, sidebar = false, text = false }: {
+export function ChoiceMenu({ label, icon, text, kind, disabled, onPick, children, sidebar = false }: {
   label: string
   icon: ReactNode
+  text?: string
   kind: 'pump' | 'chemical'
   disabled: boolean
   onPick: (choice: Choice) => void
   children?: ReactNode
   sidebar?: boolean
-  text?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -66,10 +66,10 @@ export function ChoiceMenu({ label, icon, kind, disabled, onPick, children, side
     <div ref={menuRef} className={`add-menu${sidebar ? ' sidebar-picker' : ''}`}
       onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close() }}
       onKeyDown={(event) => { if (event.key === 'Escape') close() }}>
-      <button type="button" className={sidebar ? 'pump-picker-button' : text ? 'choice-button' : 'icon-button'}
+      <button type="button" className={sidebar ? 'pump-picker-button' : text ? 'text-button' : 'icon-button'}
         aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
         onClick={(event) => { event.currentTarget.focus(); if (open) close(); else setOpen(true) }}>
-        {icon}
+        {icon}{text}
       </button>
       {!sidebar && !text && <span className="tooltip" aria-hidden="true">{label}</span>}
       {open && (
@@ -79,6 +79,15 @@ export function ChoiceMenu({ label, icon, kind, disabled, onPick, children, side
             aria-label={`Search: ${label}`} autoFocus value={query}
             onChange={(event) => { setQuery(event.target.value); setCursors([undefined]) }}
             onKeyDown={(event) => {
+              // Shh. See espresso.ts.
+              if (event.key === 'Enter' && kind === 'pump' && query.trim().toLowerCase() === 'coffee') {
+                event.preventDefault()
+                void import('./espresso').then(({ espressoPump }) => {
+                  const pump = toPump(espressoPump)
+                  pick({ value: String(pump.id), label: `${pump.serial} · ${pump.name}`, pump })
+                })
+                return
+              }
               if (event.key === 'Enter' && !busy && result.data?.items[0]) {
                 event.preventDefault(); pick(result.data.items[0])
               }

@@ -53,11 +53,14 @@ const cursorLock = (u: uPlot) => u.cursor as { _lock?: boolean }
 export function ProfileChart({
   lines,
   emptyText,
+  emptyHint,
   highlight,
   onCursor,
 }: {
   lines: ChartLine[]
   emptyText: string
+  // Smaller line under the empty text, e.g. where to go next
+  emptyHint?: string
   highlight: string | null
   onCursor: (time: number | null) => void
 }) {
@@ -198,7 +201,7 @@ export function ProfileChart({
     // for the new one lays out the page while the box is empty. If it collapsed then, the table
     // above would grow into the space and lose its scroll position.
     <div className="profile-chart" ref={boxRef} style={{ minHeight: HEIGHT }}>
-      {lines.length === 0 && <p className="chart-empty">{emptyText}</p>}
+      {lines.length === 0 && <p className="chart-empty">{emptyText}{emptyHint && <small>{emptyHint}</small>}</p>}
       {hover && (
         <div
           className={`chart-readout${hover.flip ? ' flip' : ''}`}

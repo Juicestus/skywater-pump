@@ -209,7 +209,6 @@
   }
 
   .profiles .profile-table-wrap {
-    flex-shrink: 0;
     max-height: 360px;
   }
 }
@@ -224,6 +223,25 @@
 
   h1 {
     margin: 0 4px 0 0;
+  }
+}
+
+.base-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+
+  strong {
+    color: var(--text-h);
+    font-weight: 500;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 12px;
   }
 }
 
@@ -275,6 +293,31 @@
 
   @media (max-width: 1024px) {
     width: 34px;
+    height: 34px;
+  }
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  background: transparent;
+  font-size: 14px;
+
+  &:hover:not(:disabled) {
+    background: var(--accent-bg);
+  }
+
+  &:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 1024px) {
     height: 34px;
   }
 }
@@ -395,22 +438,18 @@
   }
 }
 
-/* Checkboxes under the table, each with its line style; pick which traces the graph plots */
-.trace-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 16px 0 0;
-  padding: 0;
-  border: none;
+/* Trace column headers double as checkboxes, each with its line style; pick which traces the graph plots */
+.profile-table .trace-toggle label {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 4px 6px;
+  cursor: pointer;
 
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 14px;
-    color: var(--text-h);
-    cursor: pointer;
+  /* Line style sits on its own row under the checkbox and name, flush right like the readings */
+  .line-swatch {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 
   input {
@@ -420,7 +459,11 @@
   }
 }
 
-/* Trace graph under the radio buttons; uPlot draws into it */
+/* Unplotted trace columns stay in place but fade back */
+.profile-table .trace-off { opacity: 0.45; }
+.profile-table td.trace-off { min-width: 0; }
+
+/* Trace graph under the profile table; uPlot draws into it */
 .profile-chart {
   position: relative;
   margin-top: 12px;
@@ -434,6 +477,8 @@
 /* Stands in for the plot, at the same height, until a profile is added */
 .chart-empty {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
   height: 360px;
@@ -441,6 +486,11 @@
   font-size: 32px;
   font-weight: 500;
   color: var(--muted);
+
+  small {
+    font-size: 16px;
+    font-weight: 400;
+  }
 }
 
 /* Hover readout beside the cursor; flips to the left side past the chart's midpoint */
@@ -499,20 +549,158 @@
   font-size: 12px;
 }
 
+/* Table plus its add row, framed as one list */
+.profile-list {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 /* Column headings stay pinned while the rows scroll */
 .profile-table-wrap {
   --row: 34px;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+.profile-add-row {
+  padding: 2px 8px;
+  border-top: 1px solid var(--grid);
+  font-size: 14px;
+}
+.profile-add-row .text-button { border-color: transparent; }
+
+/* Heading row over each pump's group: the pump's name, then small borderless add buttons */
+.profile-table tbody .profile-group-head > td {
+  height: auto;
+  padding: 0 4px;
+  background: var(--group-bg);
+}
+.profile-group-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-right: 8px;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+
+  small { font-weight: 400; color: var(--muted); }
+}
+.profile-group-head .text-button {
+  height: 24px;
+  padding: 0 4px;
+  gap: 4px;
+  border-color: transparent;
+  font-size: 13px;
+  color: var(--muted);
+
+  svg { width: 16px; height: 16px; }
+  /* Already muted, so a disabled button needs fading to look different */
+  &:disabled { opacity: 0.45; }
+}
+.dispense-picker-pop .add-menu-list button:disabled { color: var(--muted); }
+.dispense-picker-pop .choice-pagination { justify-content: center; }
+.profile-add-actions { display: flex; align-items: center; gap: 4px; }
+
+/* Row of counts under an Add Last button, then a field for any other count */
+.last-n-pop {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+
+  > div, > form { display: flex; gap: 4px; }
+}
+.last-n-pop button { min-width: 36px; padding: 4px 8px; font-size: 14px; }
+.last-n-pop button:disabled { opacity: 0.45; cursor: not-allowed; }
+.last-n-pop input { width: 8ch; padding: 4px 8px; font-size: 14px; }
+
+/* Export Data: pump, options, download, then a preview of what's in range */
+.export-pump {
+  margin: -8px 0 16px;
+  color: var(--muted);
+
+  small {
+    margin-left: 12px;
+    font-size: 13px;
+  }
+}
+
+.export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+  font-size: 14px;
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 0;
+    padding: 8px 12px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  legend {
+    padding: 0 4px;
+    color: var(--muted);
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  small { color: var(--muted); }
+}
+
+.export-invalid { color: var(--error); }
+
+/* Quick ranges on their own line under From/To; the one last picked stays lit */
+.export-presets {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 6px;
+
+  button { padding: 4px 8px; font-size: 13px; }
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-bg);
+  }
+}
+
+.export-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  button { padding: 6px 12px; font-size: 14px; }
+}
+
+.export-preview h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.export-preview-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
 }
 
 .profile-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--text-h);
 
   th,
@@ -523,6 +711,12 @@
     border-bottom: 1px solid var(--grid);
     text-align: left;
     white-space: nowrap;
+  }
+
+  /* Data rows are tighter than the header */
+  tbody > tr > * {
+    padding: 2px 8px;
+    line-height: 1.2;
   }
 
   thead th {
@@ -547,13 +741,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Name soaks up the spare width */
-  .profile-name {
+  /* Columns hug their content; the last one soaks up the spare width so they stay together */
+  tr > :last-child {
     width: 100%;
   }
 
   /* The row under the mouse, whose lines the chart is highlighting */
-  tbody tr:hover > * {
+  tbody tr:not(.profile-group-head):hover > * {
     background: var(--accent-bg);
   }
 }
@@ -607,6 +801,37 @@
   }
 }
 
+/* Cycle number in the profile table; opens the dispense history to pick another cycle */
+/* Cycle number in its line's chart color */
+.profile-cycle {
+  color: var(--series);
+}
+
+/* Remove and show/hide share the first column, spaced apart so one isn't pressed for the other;
+   the base row has an empty slot where the trash can would be so its eye lines up */
+.profile-actions {
+  display: grid;
+  grid-template-columns: 26px 26px;
+  gap: 16px;
+  align-items: center;
+}
+
+/* Folds a group's rows away; the chevron turns to point right while they are hidden */
+.profile-collapse {
+  display: flex;
+  padding: 4px;
+  border: none;
+  color: var(--muted);
+  background: none;
+
+  svg { transition: transform 0.15s; }
+  .collapsed & svg { transform: rotate(-90deg); }
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
 .profile-remove {
   display: flex;
   padding: 4px;
@@ -630,28 +855,8 @@
 }
 
 /* Profiling uses the existing plain buttons, table, and chart. */
-.base-picker,
-.references-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  font-size: 14px;
-}
-.base-picker > span,
-.references-toolbar > span { margin-right: 4px; }
-.base-picker button,
-.references-toolbar > button,
 .reference-library button,
 .reference-editor button { padding: 4px 8px; font-size: 14px; }
-.choice-button {
-  max-width: 400px;
-  border: 1px solid var(--border);
-  color: var(--text-h);
-  background: transparent;
-  text-align: left;
-}
 .reference-library,
 .reference-editor {
   margin: 0 0 16px;
@@ -686,7 +891,7 @@
 .saved-reference-choice > span { flex: 1; min-width: 200px; }
 .saved-reference-choice small { display: block; color: var(--muted); font-size: 12px; }
 .reference-versions { margin: 8px 0 0 16px; }
-.pump-dc { font-variant-numeric: tabular-nums; }
+.pump-dc, .profile-dispense-id { font-variant-numeric: tabular-nums; }
 .profile-save { display: flex; padding: 4px; border: none; color: var(--muted); background: none; }
 .profile-save:hover { color: var(--accent); }
 
@@ -735,7 +940,7 @@
   flex-wrap: wrap;
 }
 
-.choice-pagination button, .history-heading button, .history-search button, .profile-load-state button {
+.choice-pagination button, .history-heading button, .history-search button, .profile-trace-errors button {
   padding: 4px 8px;
   font-size: 13px;
 }
@@ -753,6 +958,10 @@
 .history-search input { width: 12ch; }
 .history-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
 .history-list button { display: block; padding: 6px 8px; width: 100%; text-align: left; font-size: 13px; }
-.profile-table .profile-load-state { white-space: normal; min-width: 120px; max-width: 300px; font-size: 12px; }
-.profile-cycle, .profile-recorded { display: block; font-size: 11px; color: var(--muted); margin: 2px 0; }
+/* Point count beside the cycle number, and any trace errors under it */
+.profile-table .profile-load-state { margin-left: 6px; font-size: 12px; color: var(--text-h); }
+.profile-trace-errors { display: block; white-space: normal; max-width: 300px; font-size: 12px; }
+/* Unit under each reading, so the number column stays narrow */
+.profile-unit { display: block; font-size: 11px; color: var(--text-h); line-height: 1.15; }
+.profile-recorded { display: block; font-size: 11px; color: var(--text-h); margin: 3px 0 0; line-height: 1.15; }
 .trace-error { color: var(--error); }

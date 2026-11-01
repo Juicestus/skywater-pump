@@ -38,7 +38,7 @@ test('changing the base keeps other references and removes a reference that beco
   state = profilingReducer(state, { type: 'base', profile: dispense(2) })
   assert.equal(state.base!.dispenseId, 2)
   assert.deepEqual(state.references.map((slot) => sourceDispenseId(slot.selection)), [3])
-  assert.equal(state.references[0].letter, 'B', 'remaining references keep their labels')
+  assert.equal(state.references[0].color, 2, 'remaining references keep their colors')
   state = profilingReducer(state, { type: 'base', profile: dispense(4) })
   assert.equal(state.base!.dispenseId, 4)
   assert.equal(state.references.length, 1)
@@ -51,7 +51,7 @@ test('saving a selected reference retains its row and chosen version without cha
   state = profilingReducer(state, { type: 'add', selection: saved(version(11, 2, 1)) })
   assert.equal(state.references.length, 1)
   assert.equal(state.references[0].key, originalRow.key)
-  assert.equal(state.references[0].letter, originalRow.letter)
+  assert.equal(state.references[0].color, originalRow.color)
   const selection = state.references[0].selection
   assert.equal(selection.kind, 'saved')
   if (selection.kind !== 'saved') return
@@ -73,6 +73,6 @@ test('hiding/removing references keeps the base, while clearing the base clears 
   assert.equal(state.references.length, 0)
   assert.equal(state.base!.dispenseId, 1)
   state = profilingReducer(state, { type: 'add', selection: selected(dispense(3)) })
-  assert.equal(state.references[0].letter, 'A')
+  assert.equal(state.references[0].color, 1, 'a freed color is reused')
   assert.deepEqual(profilingReducer(state, { type: 'clear' }), initialProfilingState)
 })

@@ -816,6 +816,22 @@
   align-items: center;
 }
 
+/* Folds a group's rows away; the chevron turns to point right while they are hidden */
+.profile-collapse {
+  display: flex;
+  padding: 4px;
+  border: none;
+  color: var(--muted);
+  background: none;
+
+  svg { transition: transform 0.15s; }
+  .collapsed & svg { transform: rotate(-90deg); }
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
 .profile-remove {
   display: flex;
   padding: 4px;

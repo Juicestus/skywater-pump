@@ -42,6 +42,13 @@ function TrashIcon() {
   </svg>
 }
 
+// Points down when the group is open, right when it is collapsed (rotated in CSS).
+function ChevronIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none">
+    <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
+
 function EyeIcon({ open }: { open: boolean }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none">
     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
@@ -100,6 +107,16 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
   const [traces, setTraces] = useState<TraceName[]>(['dispensePressure'])
   const [cursorTime, setCursorTime] = useState<number | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
+  // Groups whose rows are folded away in the table. Their lines stay on the chart.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const toggleCollapsed = (key: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+    setHovered(null)
+  }
   // Row whose cycle is being changed with the full dispense history. Nothing opens it right now (the Cycle column
   // used to); kept in case it comes back.
   const [cycleSlot, setCycleSlot] = useState<{ key: number; pump: Pump } | null>(null)
@@ -220,11 +237,15 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
             // The base stays when its group is cleared; Show/Hide All covers it too.
             const removable = group.slots.flatMap((slot) => slot.key === BASE_KEY ? [] : [slot.key])
             const allHidden = group.slots.every((slot) => slot.hidden)
+            const open = !collapsed.has(group.key)
             return <Fragment key={group.key}>
-            <tr className="profile-group-head">
-              <td />
-              <td colSpan={TRACE_OPTIONS.length + 4}>
+            <tr className={`profile-group-head${open ? '' : ' collapsed'}`}>
+              {/* One cell from the left edge, so the name sits right after the chevron however wide the first column gets */}
+              <td colSpan={TRACE_OPTIONS.length + 5}>
                 <div className="profile-add-actions">
+                  <button type="button" className="profile-collapse" aria-expanded={open}
+                    aria-label={`${open ? 'Collapse' : 'Expand'} ${group.pump?.serial ?? 'saved reference'} rows`}
+                    title={open ? 'Collapse' : 'Expand'} onClick={() => toggleCollapsed(group.key)}><ChevronIcon /></button>
                   {group.pump ? <>
                     <span className="profile-group-name">{group.pump.name}<small>{group.pump.serial}</small></span>
                     <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
@@ -242,7 +263,7 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
                 </div>
               </td><td />
             </tr>
-            {group.slots.map((slot) => <ProfileRow key={slot.key} slot={slot}
+            {open && group.slots.map((slot) => <ProfileRow key={slot.key} slot={slot}
               record={slot.selection.kind === 'dispense' ? native.records[slot.selection.profile.dispenseId] : undefined}
               status={slot.selection.kind === 'dispense' ? native.states[slot.selection.profile.dispenseId] : saved.states[slot.selection.version.id]}
               readings={TRACE_OPTIONS.map((option) => {

@@ -4,7 +4,7 @@ import { ChoiceMenu } from './ChoiceMenu'
 import { DispenseHistory } from './DispenseHistory'
 import { AddLastMenu, DispensePicker } from './DispensePicker'
 import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
-import { initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
+import { BASE_KEY, initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
 import { readingAt, toProfile, type FullTrace, type Pump, type TraceName } from './profiles'
 import { formatNumber, formatUnit, type ChartAxis } from './chartAxes'
@@ -60,22 +60,19 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onHove
   const source = selected.kind === 'saved' ? selected.version.source : null
   const profile = selected.kind === 'dispense' ? selected.profile : null
   const facts = source ?? record
-  const serial = source?.pumpSerial ?? profile!.pump.serial
   const recordedAt = source?.triggeredAt ?? profile!.recordedAt
   return <tr className={slot.hidden ? 'profile-hidden' : undefined}
     style={{ '--series': colorFor(slot.color) } as CSSProperties}
     onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
     <td><div className="profile-actions">
-      <button type="button" className="profile-remove" aria-label={base ? 'Clear base dispense' : `Remove reference ${slot.letter}`}
-        title={base ? 'Clear base dispense' : 'Remove reference'} onClick={onRemove}><TrashIcon /></button>
-      {base ? <span aria-hidden="true" /> : <button type="button" className="profile-visibility" aria-label={`Show reference ${slot.letter}`}
-        aria-pressed={!slot.hidden} title={slot.hidden ? 'Show on chart' : 'Hide from chart'} onClick={onToggle}><EyeIcon open={!slot.hidden} /></button>}
+      {/* The base can be hidden but not removed; another base is chosen from the sidebar. */}
+      {base ? <span aria-hidden="true" /> : <button type="button" className="profile-remove" aria-label={`Remove reference ${slot.letter}`}
+        title="Remove reference" onClick={onRemove}><TrashIcon /></button>}
+      <button type="button" className="profile-visibility" aria-label={base ? 'Show base dispense' : `Show reference ${slot.letter}`}
+        aria-pressed={!slot.hidden} title={slot.hidden ? 'Show on chart' : 'Hide from chart'} onClick={onToggle}><EyeIcon open={!slot.hidden} /></button>
     </div></td>
     <th scope="row" className="profile-letter">{slot.letter}</th>
-    <td className="profile-name">{selected.kind === 'saved' ? `${selected.reference.name} · v${selected.version.versionNumber}` : profile!.pump.name}
-      <small className="profile-recorded">{serial}</small>
-    </td>
-    <td title={`Stored dispense #${sourceDispenseId(selected)}`}>
+    <td>
       <span className="profile-cycle">{profile ? profile.cycleNumber : source!.cycleNumber}</span>
       <span className="profile-load-state" aria-live="polite">
         {slot.hidden ? 'Hidden' : status?.loading ? 'Loading…' : status?.missing ? 'No selected channels' : status?.pointCount ? `${status.pointCount.toLocaleString()} data pts` : ''}
@@ -86,6 +83,7 @@ function ProfileRow({ slot, record, status, readings, onToggle, onRemove, onHove
         <button type="button" onClick={onRetry}>Retry</button>
       </span>}
     </td>
+    <td className="profile-dispense-id">{sourceDispenseId(selected)}</td>
     {readings.map((reading, index) => <td className={`profile-reading${reading.off ? ' trace-off' : ''}`} key={index}>{reading.value}
       {reading.unit && <small className="profile-unit">{reading.unit}</small>}</td>)}
     <td className="pump-dc" title="Pressure comparison reported by the pump against its original reference">
@@ -115,12 +113,13 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     else setError('No dispenses recorded for this pump.')
   }
 
-  // Rows from the same pump sit together, base's pump first, each group ending in its own add-dispense row.
+  // Rows from the same pump sit together, base's pump first, each group under a heading row naming the pump, with its
+  // add-dispense buttons. A saved reference is a group of its own, its heading naming the reference.
   // Letters follow that order, so the list always reads A, B, C… whatever was removed.
   const groups = useMemo(() => {
     if (!state.base) return []
     const byKey = new Map<string, { key: string; pump?: Pump; slots: ReferenceSlot[] }>()
-    for (const slot of [{ key: -1, color: 0, selection: { kind: 'dispense', profile: state.base }, hidden: false } satisfies ReferenceSlot, ...state.references]) {
+    for (const slot of [{ key: BASE_KEY, color: 0, selection: { kind: 'dispense', profile: state.base }, hidden: state.baseHidden } satisfies ReferenceSlot, ...state.references]) {
       const pump = slot.selection.kind === 'dispense' ? slot.selection.profile.pump : undefined
       const key = pump ? `pump-${pump.id}` : `saved-${slot.key}`
       const group = byKey.get(key) ?? byKey.set(key, { key, pump, slots: [] }).get(key)!
@@ -128,7 +127,7 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     }
     let index = 0
     return [...byKey.values()].map((group) => ({ ...group, slots: group.slots.map((slot): ProfileSlot =>
-      ({ ...slot, letter: slot.key === -1 ? 'Base' : profileLetter(index++) })) }))
+      ({ ...slot, letter: slot.key === BASE_KEY ? 'Base' : profileLetter(index++) })) }))
   }, [state])
   const rows = useMemo(() => groups.flatMap((group) => group.slots), [groups])
   const profiles = useMemo(() => rows.flatMap((row) => row.selection.kind === 'dispense' ? [row.selection.profile] : []), [rows])
@@ -168,6 +167,11 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
       setError(`Could not load dispenses for ${picked.serial}: ${cause instanceof Error ? cause.message : cause}`)
     }
   }
+  const removeSlots = (keys: number[]) => {
+    dispatch({ type: 'remove', keys })
+    if (cycleSlot && keys.includes(cycleSlot.key)) setCycleSlot(null)
+    setHovered(null)
+  }
   const retry = (slot: ReferenceSlot) => {
     const selected = slot.selection
     void queryClient.refetchQueries({ predicate: (query) => query.state.status === 'error' && (
@@ -189,7 +193,7 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
     {state.base && <>
       {cycleSlot && <DispenseHistory key={`cycle-${cycleSlot.key}`} pump={cycleSlot.pump} full={false} isListed={isListed} actionLabel="Use"
         onAdd={(profile) => {
-          if (cycleSlot.key === -1) dispatch({ type: 'base', profile })
+          if (cycleSlot.key === BASE_KEY) dispatch({ type: 'base', profile })
           else dispatch({ type: 'replace', key: cycleSlot.key, profile })
           setCycleSlot(null)
         }}
@@ -198,7 +202,8 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
         <div className="profile-list"><div className="profile-table-wrap"><table className="profile-table">
           <thead><tr><th scope="col"><span className="visually-hidden">Remove / show</span></th>
             <th scope="col"><span className="visually-hidden">Profile</span></th>
-            <th scope="col">Pump / Reference</th><th scope="col">Cycle</th>
+            <th scope="col">Cycle</th>
+            <th scope="col" title="Stored dispense number, unique across all pumps">Dispense #</th>
             {TRACE_OPTIONS.map((option) => {
               const on = traces.includes(option.value)
               // Each trace column's header doubles as the checkbox that plots it.
@@ -210,7 +215,33 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
             <th scope="col" title="Comparison reported by the pump against its original reference">Pump DC</th>
             <th scope="col">Pump ref.</th>
           </tr></thead>
-          <tbody>{groups.map((group) => <Fragment key={group.key}>
+          <tbody>{groups.map((group) => {
+            const first = group.slots[0].selection
+            // The base stays when its group is cleared; Show/Hide All covers it too.
+            const removable = group.slots.flatMap((slot) => slot.key === BASE_KEY ? [] : [slot.key])
+            const allHidden = group.slots.every((slot) => slot.hidden)
+            return <Fragment key={group.key}>
+            <tr className="profile-group-head">
+              <td />
+              <td colSpan={TRACE_OPTIONS.length + 4}>
+                <div className="profile-add-actions">
+                  {group.pump ? <>
+                    <span className="profile-group-name">{group.pump.name}<small>{group.pump.serial}</small></span>
+                    <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
+                      onPick={(profile) => dispatch({ type: 'add', selection: { kind: 'dispense', profile } })} />
+                    <AddLastMenu pump={group.pump} icon={<HourglassIcon />} onAdd={(count) => void addNewest(group.pump!, count)} />
+                  </> : first.kind === 'saved' && <span className="profile-group-name">
+                    {first.reference.name} · v{first.version.versionNumber}<small>{first.version.source.pumpSerial}</small>
+                  </span>}
+                  <button type="button" className="text-button" disabled={removable.length === 0}
+                    title={removable.length < group.slots.length ? 'Remove all but the base' : 'Remove all'}
+                    onClick={() => removeSlots(removable)}><TrashIcon />Delete All</button>
+                  <button type="button" className="text-button"
+                    onClick={() => dispatch({ type: 'setHidden', keys: group.slots.map((slot) => slot.key), hidden: !allHidden })}>
+                    <EyeIcon open={allHidden} />{allHidden ? 'Show All' : 'Hide All'}</button>
+                </div>
+              </td><td />
+            </tr>
             {group.slots.map((slot) => <ProfileRow key={slot.key} slot={slot}
               record={slot.selection.kind === 'dispense' ? native.records[slot.selection.profile.dispenseId] : undefined}
               status={slot.selection.kind === 'dispense' ? native.states[slot.selection.profile.dispenseId] : saved.states[slot.selection.version.id]}
@@ -222,24 +253,10 @@ export function ProfilingPage({ pump }: { pump?: Pump }) {
                   : { value: formatNumber(value, option.axis), unit: formatUnit(trace!.unit), off }
               })}
               onToggle={() => dispatch({ type: 'toggle', key: slot.key })}
-              onRemove={() => {
-                if (slot.letter === 'Base') dispatch({ type: 'clear' })
-                else dispatch({ type: 'remove', key: slot.key })
-                if (cycleSlot?.key === slot.key || slot.letter === 'Base') setCycleSlot(null)
-                setHovered(null)
-              }}
+              onRemove={() => removeSlots([slot.key])}
               onHover={(value) => setHovered((current) => value ? slot.letter : current === slot.letter ? null : current)} onRetry={() => retry(slot)} />)}
-            {group.pump && <tr className="profile-add-dispense">
-              <td /><td />
-              <td colSpan={TRACE_OPTIONS.length + 3}>
-                <div className="profile-add-actions">
-                  <DispensePicker pump={group.pump} isListed={isListed} icon={<PlusIcon />} text="Add Dispense"
-                    onPick={(profile) => dispatch({ type: 'add', selection: { kind: 'dispense', profile } })} />
-                  <AddLastMenu pump={group.pump} icon={<HourglassIcon />} onAdd={(count) => void addNewest(group.pump!, count)} />
-                </div>
-              </td><td />
-            </tr>}
-          </Fragment>)}</tbody>
+          </Fragment>
+          })}</tbody>
         </table></div>
           {/* Last row of the list, outside the scroller so its dropdown isn't clipped */}
           <div className="profile-add-row">

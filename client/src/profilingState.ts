@@ -14,11 +14,15 @@ export interface ReferenceSlot {
 
 export interface ProfilingState {
   base: Profile | null
+  baseHidden: boolean
   references: ReferenceSlot[]
   nextKey: number
 }
 
-export const initialProfilingState: ProfilingState = { base: null, references: [], nextKey: 0 }
+// The base row's slot key, used when toggling its visibility.
+export const BASE_KEY = -1
+
+export const initialProfilingState: ProfilingState = { base: null, baseHidden: false, references: [], nextKey: 0 }
 
 export const sourceDispenseId = (selection: ReferenceSelection) => selection.kind === 'dispense'
   ? selection.profile.dispenseId : selection.version.source.dispenseId
@@ -34,11 +38,17 @@ export function profileLetter(index: number): string {
 type Action = { type: 'base'; profile: Profile }
   | { type: 'add'; selection: ReferenceSelection }
   | { type: 'replace'; key: number; profile: Profile }
-  | { type: 'toggle' | 'remove'; key: number }
-  | { type: 'clear' }
+  | { type: 'toggle'; key: number }
+  // The base is never removed; its key is ignored here.
+  | { type: 'remove'; keys: number[] }
+  | { type: 'setHidden'; keys: number[]; hidden: boolean }
 
 export function profilingReducer(state: ProfilingState, action: Action): ProfilingState {
-  if (action.type === 'clear') return initialProfilingState
+  if (action.type === 'toggle' && action.key === BASE_KEY) return { ...state, baseHidden: !state.baseHidden }
+  if (action.type === 'setHidden') return {
+    ...state, baseHidden: action.keys.includes(BASE_KEY) ? action.hidden : state.baseHidden,
+    references: state.references.map((slot) => action.keys.includes(slot.key) ? { ...slot, hidden: action.hidden } : slot),
+  }
   if (action.type === 'replace') {
     // Swaps a reference's dispense in place, keeping its color; ignored if that dispense is already listed.
     const id = action.profile.dispenseId
@@ -46,8 +56,9 @@ export function profilingReducer(state: ProfilingState, action: Action): Profili
     return { ...state, references: state.references.map((slot) => slot.key === action.key
       ? { ...slot, selection: { kind: 'dispense', profile: action.profile } } : slot) }
   }
+  // A newly chosen base always starts out shown.
   if (action.type === 'base') return {
-    ...state, base: action.profile,
+    ...state, base: action.profile, baseHidden: false,
     references: state.references.filter((slot) => sourceDispenseId(slot.selection) !== action.profile.dispenseId),
   }
   if (action.type === 'add') {
@@ -63,7 +74,6 @@ export function profilingReducer(state: ProfilingState, action: Action): Profili
       key: state.nextKey, color, selection: action.selection, hidden: false,
     }] }
   }
-  return { ...state, references: action.type === 'remove'
-    ? state.references.filter((slot) => slot.key !== action.key)
-    : state.references.map((slot) => slot.key === action.key ? { ...slot, hidden: !slot.hidden } : slot) }
+  if (action.type === 'remove') return { ...state, references: state.references.filter((slot) => !action.keys.includes(slot.key)) }
+  return { ...state, references: state.references.map((slot) => slot.key === action.key ? { ...slot, hidden: !slot.hidden } : slot) }
 }

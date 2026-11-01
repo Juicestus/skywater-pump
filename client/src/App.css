@@ -571,12 +571,24 @@
 }
 .profile-add-row .text-button { border-color: transparent; }
 
-/* Add-dispense row closing each pump's group: a small borderless button under the names */
-.profile-table tbody .profile-add-dispense > td {
+/* Heading row over each pump's group: the pump's name, then small borderless add buttons */
+.profile-table tbody .profile-group-head > td {
   height: auto;
   padding: 0 4px;
+  background: var(--group-bg);
 }
-.profile-add-dispense .text-button {
+.profile-group-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-right: 8px;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+
+  small { font-weight: 400; color: var(--muted); }
+}
+.profile-group-head .text-button {
   height: 24px;
   padding: 0 4px;
   gap: 4px;
@@ -585,10 +597,12 @@
   color: var(--muted);
 
   svg { width: 16px; height: 16px; }
+  /* Already muted, so a disabled button needs fading to look different */
+  &:disabled { opacity: 0.45; }
 }
 .dispense-picker-pop .add-menu-list button:disabled { color: var(--muted); }
 .dispense-picker-pop .choice-pagination { justify-content: center; }
-.profile-add-actions { display: flex; gap: 4px; }
+.profile-add-actions { display: flex; align-items: center; gap: 4px; }
 
 /* Row of counts under an Add Last button */
 .last-n-pop {
@@ -729,7 +743,7 @@
   }
 
   /* The row under the mouse, whose lines the chart is highlighting */
-  tbody tr:not(.profile-add-dispense):hover > * {
+  tbody tr:not(.profile-group-head):hover > * {
     background: var(--accent-bg);
   }
 }
@@ -790,7 +804,7 @@
 }
 
 /* Remove and show/hide share the first column, spaced apart so one isn't pressed for the other;
-   the base row has an empty slot where the eye would be so its trash can lines up */
+   the base row has an empty slot where the trash can would be so its eye lines up */
 .profile-actions {
   display: grid;
   grid-template-columns: 26px 26px;
@@ -857,7 +871,7 @@
 .saved-reference-choice > span { flex: 1; min-width: 200px; }
 .saved-reference-choice small { display: block; color: var(--muted); font-size: 12px; }
 .reference-versions { margin: 8px 0 0 16px; }
-.pump-dc { font-variant-numeric: tabular-nums; }
+.pump-dc, .profile-dispense-id { font-variant-numeric: tabular-nums; }
 .profile-save { display: flex; padding: 4px; border: none; color: var(--muted); background: none; }
 .profile-save:hover { color: var(--accent); }
 

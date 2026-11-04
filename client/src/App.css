@@ -187,6 +187,13 @@
   grid-column: 1 / -1;
 }
 
+.dispense-info {
+  display: grid;
+  grid-template-columns: repeat(2, auto 1fr);
+  gap: 4px 12px;
+  dd { margin: 0; }
+}
+
 /* Profiling page: profile table with add buttons above, graph below */
 
 /* The base picker, history and graph flow down the page. Keep large profile
@@ -442,10 +449,10 @@
 /* Trace column headers double as checkboxes, each with its line style; pick which traces the graph plots */
 .profile-table .trace-toggle label {
   display: inline-grid;
-  grid-template-columns: auto auto;
   align-items: center;
   gap: 4px 6px;
   cursor: pointer;
+
 
   /* Line style sits on its own row under the checkbox and name, flush right like the readings */
   .line-swatch {

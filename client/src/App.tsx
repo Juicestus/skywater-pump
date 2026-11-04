@@ -10,6 +10,8 @@ import { ExportDataPage } from './ExportDataPage'
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
 
+// unsure if we're going to finish this portion.
+/*
 const QUICK_ACTIONS = [
   'Open to Vent',
   'Open to Dispense',
@@ -17,6 +19,7 @@ const QUICK_ACTIONS = [
   'Record Realtime',
   '(1) Dispense',
 ] as const
+*/
 
 function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => void }) {
   return (
@@ -32,19 +35,9 @@ function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => voi
 function DispensePanel() {
   return (
     <section className="panel connect-main">
-      <div className="connect-cell connect-top-left">
+      <div className="connect-cell connect-top">
         <h2>Last Dispense Info</h2>
-      </div>
-      <div className="connect-cell connect-top-right">
-        <h2>Quick Actions</h2>
-        {/* Dummy actions; not wired up yet */}
-        <div className="quick-actions">
-          {QUICK_ACTIONS.map((action) => (
-            <button key={action} type="button">
-              {action}
-            </button>
-          ))}
-        </div>
+        <dt>Cycle</dt>
       </div>
       <div className="connect-cell connect-bottom" />
     </section>

@@ -449,6 +449,7 @@
 /* Trace column headers double as checkboxes, each with its line style; pick which traces the graph plots */
 .profile-table .trace-toggle label {
   display: inline-grid;
+  grid-template-columns: auto auto;
   align-items: center;
   gap: 4px 6px;
   cursor: pointer;

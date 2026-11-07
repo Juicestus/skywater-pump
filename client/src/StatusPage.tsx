@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getDispenses } from './api'
 import { useMemo } from 'react'
-import { toProfile, type Pump, type TraceName} from './profiles'
+import { toProfile, TRACE_OPTIONS, type Pump, type TraceName} from './profiles'
 import { useSelectedTraces } from './profileQueries'
 
 // unsure if we're going to finish this portion.
@@ -15,7 +15,8 @@ const QUICK_ACTIONS = [
 ] as const
 */
 
-const CHANNELS_TO_SHOW: TraceName[] = ['dispensePressure', 'dispensePosition', 'fillPressure', 'fillPosition']
+// const CHANNELS_TO_SHOW: TraceName[] = ['dispensePressure', 'dispensePosition', 'fillPressure', 'fillPosition']
+const CHANNELS_TO_SHOW = TRACE_OPTIONS.map((o) => o.value);
 
 function DispensePanel({pump}:{pump?: Pump}) {
   const result = useQuery({

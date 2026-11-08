@@ -1,0 +1,1688 @@
+{
+  "id": "8d273f32-3f85-4d3d-97cf-5ebf77b7497a",
+  "prevId": "fe7fa135-5b52-43d7-a289-34065532c6aa",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.alarm_event": {
+      "name": "alarm_event",
+      "schema": "",
+      "columns": {
+        "alarm_event_id": {
+          "name": "alarm_event_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "alarm_event_alarm_event_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "pump_id": {
+          "name": "pump_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alarm_number": {
+          "name": "alarm_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_number": {
+          "name": "record_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycle_number": {
+          "name": "cycle_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alarm_code": {
+          "name": "alarm_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "severity_code": {
+          "name": "severity_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alarm_data": {
+          "name": "alarm_data",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "alarm_event_identity_idx": {
+          "name": "alarm_event_identity_idx",
+          "columns": [
+            {
+              "expression": "pump_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "alarm_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "alarm_event_history_idx": {
+          "name": "alarm_event_history_idx",
+          "columns": [
+            {
+              "expression": "pump_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "alarm_event_pump_id_pump_pump_id_fk": {
+          "name": "alarm_event_pump_id_pump_pump_id_fk",
+          "tableFrom": "alarm_event",
+          "tableTo": "pump",
+          "columnsFrom": [
+            "pump_id"
+          ],
+          "columnsTo": [
+            "pump_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "alarm_event_severity_check": {
+          "name": "alarm_event_severity_check",
+          "value": "\"alarm_event\".\"severity_code\" between 0 and 4"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dispense_trace_object": {
+      "name": "dispense_trace_object",
+      "schema": "",
+      "columns": {
+        "dispense_id": {
+          "name": "dispense_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_length": {
+          "name": "byte_length",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format_version": {
+          "name": "format_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dispense_trace_object_dispense_id_dispense_dispense_id_fk": {
+          "name": "dispense_trace_object_dispense_id_dispense_dispense_id_fk",
+          "tableFrom": "dispense_trace_object",
+          "tableTo": "dispense",
+          "columnsFrom": [
+            "dispense_id"
+          ],
+          "columnsTo": [
+            "dispense_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dispense_trace_object_key_check": {
+          "name": "dispense_trace_object_key_check",
+          "value": "\"dispense_trace_object\".\"object_key\" = 'traces/' || \"dispense_trace_object\".\"sha256\" || '.json'"
+        },
+        "dispense_trace_object_hash_check": {
+          "name": "dispense_trace_object_hash_check",
+          "value": "\"dispense_trace_object\".\"sha256\" ~ '^[a-f0-9]{64}$'"
+        },
+        "dispense_trace_object_size_check": {
+          "name": "dispense_trace_object_size_check",
+          "value": "\"dispense_trace_object\".\"byte_length\" > 0"
+        },
+        "dispense_trace_object_version_check": {
+          "name": "dispense_trace_object_version_check",
+          "value": "\"dispense_trace_object\".\"format_version\" = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dispense_trace": {
+      "name": "dispense_trace",
+      "schema": "",
+      "columns": {
+        "trace_id": {
+          "name": "trace_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "dispense_trace_trace_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "dispense_id": {
+          "name": "dispense_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel_key": {
+          "name": "channel_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "value_kind": {
+          "name": "value_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sample_count": {
+          "name": "sample_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_offset_ms": {
+          "name": "start_offset_ms",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sample_interval_ms": {
+          "name": "sample_interval_ms",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dispense_trace_channel_idx": {
+          "name": "dispense_trace_channel_idx",
+          "columns": [
+            {
+              "expression": "dispense_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "channel_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dispense_trace_dispense_id_dispense_dispense_id_fk": {
+          "name": "dispense_trace_dispense_id_dispense_dispense_id_fk",
+          "tableFrom": "dispense_trace",
+          "tableTo": "dispense",
+          "columnsFrom": [
+            "dispense_id"
+          ],
+          "columnsTo": [
+            "dispense_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dispense_trace_channel_check": {
+          "name": "dispense_trace_channel_check",
+          "value": "\"dispense_trace\".\"channel_key\" ~ '^[a-z][a-z0-9_]{0,63}$'"
+        },
+        "dispense_trace_kind_check": {
+          "name": "dispense_trace_kind_check",
+          "value": "\"dispense_trace\".\"value_kind\" in ('measurement', 'code', 'bitfield')"
+        },
+        "dispense_trace_count_check": {
+          "name": "dispense_trace_count_check",
+          "value": "\"dispense_trace\".\"sample_count\" > 0"
+        },
+        "dispense_trace_start_check": {
+          "name": "dispense_trace_start_check",
+          "value": "\"dispense_trace\".\"start_offset_ms\" not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)"
+        },
+        "dispense_trace_interval_check": {
+          "name": "dispense_trace_interval_check",
+          "value": "\"dispense_trace\".\"sample_interval_ms\" is null or\n    (\"dispense_trace\".\"sample_interval_ms\" > 0 and \"dispense_trace\".\"sample_interval_ms\" < 'Infinity'::numeric)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dispense": {
+      "name": "dispense",
+      "schema": "",
+      "columns": {
+        "dispense_id": {
+          "name": "dispense_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "dispense_dispense_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "pump_id": {
+          "name": "pump_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cycle_number": {
+          "name": "cycle_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "triggered_at": {
+          "name": "triggered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipe_number": {
+          "name": "recipe_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "job_info": {
+          "name": "job_info",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_cycle_number": {
+          "name": "reference_cycle_number",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "firmware_version": {
+          "name": "firmware_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sample_interval_ms": {
+          "name": "sample_interval_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trace_object_uri": {
+          "name": "trace_object_uri",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw_bundle_sha256": {
+          "name": "raw_bundle_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ingested_at": {
+          "name": "ingested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sample_count": {
+          "name": "sample_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_of_cycle_sample": {
+          "name": "start_of_cycle_sample",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispense_end_sample": {
+          "name": "dispense_end_sample",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filtration_end_sample": {
+          "name": "filtration_end_sample",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fill_end_sample": {
+          "name": "fill_end_sample",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "end_of_cycle_sample": {
+          "name": "end_of_cycle_sample",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "profile_type": {
+          "name": "profile_type",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encoding": {
+          "name": "encoding",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slot_id": {
+          "name": "slot_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipe_title": {
+          "name": "recipe_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispense_volume_setpoint_ul": {
+          "name": "dispense_volume_setpoint_ul",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispense_volume_measured_ml": {
+          "name": "dispense_volume_measured_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmation_pct": {
+          "name": "confirmation_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "header_available": {
+          "name": "header_available",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconstructed": {
+          "name": "reconstructed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "newest_cycle_at_collection": {
+          "name": "newest_cycle_at_collection",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycles_behind": {
+          "name": "cycles_behind",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retries": {
+          "name": "retries",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_chunks": {
+          "name": "failed_chunks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decoder_version": {
+          "name": "decoder_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "repairs": {
+          "name": "repairs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blank_traces": {
+          "name": "blank_traces",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "problems": {
+          "name": "problems",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prefill_time_s": {
+          "name": "prefill_time_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycle_start_s": {
+          "name": "cycle_start_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispense_end_s": {
+          "name": "dispense_end_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filtration_end_s": {
+          "name": "filtration_end_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycle_end_s": {
+          "name": "cycle_end_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fill_end_s": {
+          "name": "fill_end_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ready_pressure_psi": {
+          "name": "ready_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_correction_ml": {
+          "name": "ready_correction_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pressure_match_pct": {
+          "name": "pressure_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flow_match_pct": {
+          "name": "flow_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_dispense_pressure_psi": {
+          "name": "max_dispense_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_dispense_pressure_psi": {
+          "name": "avg_dispense_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cutoff_pressure_psi": {
+          "name": "cutoff_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_dispense_rate_ml_s": {
+          "name": "avg_dispense_rate_ml_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispensed_motor_volume_ml": {
+          "name": "dispensed_motor_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "air_detect_volume_ml": {
+          "name": "air_detect_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispensed_flow_volume_ml": {
+          "name": "dispensed_flow_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_filtration_delta_psi": {
+          "name": "avg_filtration_delta_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_upstream_pressure_psi": {
+          "name": "max_upstream_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vent_duration_s": {
+          "name": "vent_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_fill_pressure_psi": {
+          "name": "min_fill_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avg_fill_rate_ml_s": {
+          "name": "avg_fill_rate_ml_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fill_duration_s": {
+          "name": "fill_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cycle_duration_s": {
+          "name": "cycle_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_pressure_time_ms": {
+          "name": "max_pressure_time_ms",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mini_pressure_match_pct": {
+          "name": "mini_pressure_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_ready_pressure_psi": {
+          "name": "reference_ready_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_ready_correction_ml": {
+          "name": "ref_ready_correction_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_pressure_match_pct": {
+          "name": "ref_pressure_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_flow_match_pct": {
+          "name": "ref_flow_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_max_dispense_pressure_psi": {
+          "name": "ref_max_dispense_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_avg_dispense_pressure_psi": {
+          "name": "ref_avg_dispense_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_cutoff_pressure_psi": {
+          "name": "ref_cutoff_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_avg_dispense_rate_ml_s": {
+          "name": "ref_avg_dispense_rate_ml_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_dispensed_motor_volume_ml": {
+          "name": "ref_dispensed_motor_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_air_detect_volume_ml": {
+          "name": "ref_air_detect_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_dispensed_flow_volume_ml": {
+          "name": "ref_dispensed_flow_volume_ml",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_avg_filtration_delta_psi": {
+          "name": "ref_avg_filtration_delta_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_max_upstream_pressure_psi": {
+          "name": "ref_max_upstream_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_vent_duration_s": {
+          "name": "ref_vent_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_min_fill_pressure_psi": {
+          "name": "ref_min_fill_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_avg_fill_rate_ml_s": {
+          "name": "ref_avg_fill_rate_ml_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_fill_duration_s": {
+          "name": "ref_fill_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_cycle_duration_s": {
+          "name": "ref_cycle_duration_s",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_max_pressure_time_ms": {
+          "name": "ref_max_pressure_time_ms",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ref_mini_pressure_match_pct": {
+          "name": "ref_mini_pressure_match_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dispense_history_idx": {
+          "name": "dispense_history_idx",
+          "columns": [
+            {
+              "expression": "pump_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "triggered_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "dispense_id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dispense_pump_id_pump_pump_id_fk": {
+          "name": "dispense_pump_id_pump_pump_id_fk",
+          "tableFrom": "dispense",
+          "tableTo": "pump",
+          "columnsFrom": [
+            "pump_id"
+          ],
+          "columnsTo": [
+            "pump_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dispense_pump_cycle_key": {
+          "name": "dispense_pump_cycle_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "pump_id",
+            "cycle_number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "dispense_sample_interval_check": {
+          "name": "dispense_sample_interval_check",
+          "value": "\"dispense\".\"sample_interval_ms\" > 0"
+        },
+        "dispense_sample_count_check": {
+          "name": "dispense_sample_count_check",
+          "value": "\"dispense\".\"sample_count\" > 0"
+        },
+        "dispense_bridge_arrays_check": {
+          "name": "dispense_bridge_arrays_check",
+          "value": "jsonb_typeof(\"dispense\".\"repairs\") = 'array' and jsonb_typeof(\"dispense\".\"blank_traces\") = 'array' and jsonb_typeof(\"dispense\".\"problems\") = 'array'"
+        },
+        "dispense_raw_hash_check": {
+          "name": "dispense_raw_hash_check",
+          "value": "\"dispense\".\"raw_bundle_sha256\" ~ '^[a-f0-9]{64}$'"
+        },
+        "dispense_start_of_cycle_sample_check": {
+          "name": "dispense_start_of_cycle_sample_check",
+          "value": "\"dispense\".\"start_of_cycle_sample\" >= 0 and (\"dispense\".\"sample_count\" is null or \"dispense\".\"start_of_cycle_sample\" < \"dispense\".\"sample_count\")"
+        },
+        "dispense_dispense_end_sample_check": {
+          "name": "dispense_dispense_end_sample_check",
+          "value": "\"dispense\".\"dispense_end_sample\" >= 0 and (\"dispense\".\"sample_count\" is null or \"dispense\".\"dispense_end_sample\" < \"dispense\".\"sample_count\")"
+        },
+        "dispense_filtration_end_sample_check": {
+          "name": "dispense_filtration_end_sample_check",
+          "value": "\"dispense\".\"filtration_end_sample\" >= 0 and (\"dispense\".\"sample_count\" is null or \"dispense\".\"filtration_end_sample\" < \"dispense\".\"sample_count\")"
+        },
+        "dispense_fill_end_sample_check": {
+          "name": "dispense_fill_end_sample_check",
+          "value": "\"dispense\".\"fill_end_sample\" >= 0 and (\"dispense\".\"sample_count\" is null or \"dispense\".\"fill_end_sample\" < \"dispense\".\"sample_count\")"
+        },
+        "dispense_end_of_cycle_sample_check": {
+          "name": "dispense_end_of_cycle_sample_check",
+          "value": "\"dispense\".\"end_of_cycle_sample\" >= 0 and (\"dispense\".\"sample_count\" is null or \"dispense\".\"end_of_cycle_sample\" < \"dispense\".\"sample_count\")"
+        },
+        "dispense_profile_type_check": {
+          "name": "dispense_profile_type_check",
+          "value": "\"dispense\".\"profile_type\" >= 0"
+        },
+        "dispense_encoding_check": {
+          "name": "dispense_encoding_check",
+          "value": "\"dispense\".\"encoding\" >= 0"
+        },
+        "dispense_slot_id_check": {
+          "name": "dispense_slot_id_check",
+          "value": "\"dispense\".\"slot_id\" >= 0"
+        },
+        "dispense_newest_cycle_at_collection_check": {
+          "name": "dispense_newest_cycle_at_collection_check",
+          "value": "\"dispense\".\"newest_cycle_at_collection\" >= 0"
+        },
+        "dispense_cycles_behind_check": {
+          "name": "dispense_cycles_behind_check",
+          "value": "\"dispense\".\"cycles_behind\" >= 0"
+        },
+        "dispense_retries_check": {
+          "name": "dispense_retries_check",
+          "value": "\"dispense\".\"retries\" >= 0"
+        },
+        "dispense_failed_chunks_check": {
+          "name": "dispense_failed_chunks_check",
+          "value": "\"dispense\".\"failed_chunks\" >= 0"
+        },
+        "dispense_decoder_version_check": {
+          "name": "dispense_decoder_version_check",
+          "value": "\"dispense\".\"decoder_version\" >= 0"
+        },
+        "dispense_dispense_volume_setpoint_ul_check": {
+          "name": "dispense_dispense_volume_setpoint_ul_check",
+          "value": "\"dispense\".\"dispense_volume_setpoint_ul\" not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)"
+        },
+        "dispense_dispense_volume_measured_ml_check": {
+          "name": "dispense_dispense_volume_measured_ml_check",
+          "value": "\"dispense\".\"dispense_volume_measured_ml\" not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)"
+        },
+        "dispense_confirmation_pct_check": {
+          "name": "dispense_confirmation_pct_check",
+          "value": "\"dispense\".\"confirmation_pct\" not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pump_status": {
+      "name": "pump_status",
+      "schema": "",
+      "columns": {
+        "status_id": {
+          "name": "status_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pump_status_status_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "pump_id": {
+          "name": "pump_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status_code": {
+          "name": "status_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_dispense_cycle": {
+          "name": "last_dispense_cycle",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_confirmation_pct": {
+          "name": "last_confirmation_pct",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uncleared_alarm_count": {
+          "name": "uncleared_alarm_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispense_pressure_psi": {
+          "name": "dispense_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fill_pressure_psi": {
+          "name": "fill_pressure_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n2_supply_psi": {
+          "name": "n2_supply_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vacuum_supply_psi": {
+          "name": "vacuum_supply_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fluid_viscosity_cp": {
+          "name": "fluid_viscosity_cp",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_pressure_setpoint_psi": {
+          "name": "ready_pressure_setpoint_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filtration_setpoint_psi": {
+          "name": "filtration_setpoint_psi",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_online": {
+          "name": "is_online",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pump_status_history_idx": {
+          "name": "pump_status_history_idx",
+          "columns": [
+            {
+              "expression": "pump_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "observed_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pump_status_pump_id_pump_pump_id_fk": {
+          "name": "pump_status_pump_id_pump_pump_id_fk",
+          "tableFrom": "pump_status",
+          "tableTo": "pump",
+          "columnsFrom": [
+            "pump_id"
+          ],
+          "columnsTo": [
+            "pump_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pump": {
+      "name": "pump",
+      "schema": "",
+      "columns": {
+        "pump_id": {
+          "name": "pump_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pump_pump_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "serial_number": {
+          "name": "serial_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pump_name": {
+          "name": "pump_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_name": {
+          "name": "model_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "firmware_version": {
+          "name": "firmware_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_name": {
+          "name": "customer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fab_name": {
+          "name": "fab_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tool_name": {
+          "name": "tool_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "coater_name": {
+          "name": "coater_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nozzle_name": {
+          "name": "nozzle_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resist_name": {
+          "name": "resist_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fluid_name": {
+          "name": "fluid_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "system_address": {
+          "name": "system_address",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "connection_details": {
+          "name": "connection_details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "module_type": {
+          "name": "module_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "serial_number_from_status": {
+          "name": "serial_number_from_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pump_clock_offset_sec": {
+          "name": "pump_clock_offset_sec",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "problems": {
+          "name": "problems",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pump_resist_idx": {
+          "name": "pump_resist_idx",
+          "columns": [
+            {
+              "expression": "resist_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "pump_serial_number_unique": {
+          "name": "pump_serial_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "serial_number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "pump_problems_check": {
+          "name": "pump_problems_check",
+          "value": "jsonb_typeof(\"pump\".\"problems\") = 'array'"
+        },
+        "pump_clock_check": {
+          "name": "pump_clock_check",
+          "value": "\"pump\".\"pump_clock_offset_sec\" not in ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reference_profile": {
+      "name": "reference_profile",
+      "schema": "",
+      "columns": {
+        "reference_id": {
+          "name": "reference_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "reference_profile_reference_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chemical": {
+          "name": "chemical",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reference_profile_chemical_idx": {
+          "name": "reference_profile_chemical_idx",
+          "columns": [
+            {
+              "expression": "chemical",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reference_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reference_profile_name_check": {
+          "name": "reference_profile_name_check",
+          "value": "length(trim(\"reference_profile\".\"name\")) between 1 and 120"
+        },
+        "reference_profile_chemical_check": {
+          "name": "reference_profile_chemical_check",
+          "value": "length(trim(\"reference_profile\".\"chemical\")) between 1 and 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reference_version": {
+      "name": "reference_version",
+      "schema": "",
+      "columns": {
+        "version_id": {
+          "name": "version_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "reference_version_version_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "reference_id": {
+          "name": "reference_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_dispense_id": {
+          "name": "source_dispense_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channels": {
+          "name": "channels",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_length": {
+          "name": "byte_length",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format_version": {
+          "name": "format_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reference_version_number_idx": {
+          "name": "reference_version_number_idx",
+          "columns": [
+            {
+              "expression": "reference_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reference_version_reference_id_reference_profile_reference_id_fk": {
+          "name": "reference_version_reference_id_reference_profile_reference_id_fk",
+          "tableFrom": "reference_version",
+          "tableTo": "reference_profile",
+          "columnsFrom": [
+            "reference_id"
+          ],
+          "columnsTo": [
+            "reference_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reference_version_source_dispense_id_dispense_dispense_id_fk": {
+          "name": "reference_version_source_dispense_id_dispense_dispense_id_fk",
+          "tableFrom": "reference_version",
+          "tableTo": "dispense",
+          "columnsFrom": [
+            "source_dispense_id"
+          ],
+          "columnsTo": [
+            "dispense_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reference_version_number_check": {
+          "name": "reference_version_number_check",
+          "value": "\"reference_version\".\"version_number\" > 0"
+        },
+        "reference_version_object_check": {
+          "name": "reference_version_object_check",
+          "value": "\"reference_version\".\"object_key\" = 'traces/' || \"reference_version\".\"sha256\" || '.json'\n    and \"reference_version\".\"sha256\" ~ '^[a-f0-9]{64}$' and \"reference_version\".\"byte_length\" > 0 and \"reference_version\".\"format_version\" = 1"
+        },
+        "reference_version_channels_check": {
+          "name": "reference_version_channels_check",
+          "value": "jsonb_typeof(\"reference_version\".\"channels\") = 'array' and jsonb_array_length(\"reference_version\".\"channels\") > 0"
+        },
+        "reference_version_source_check": {
+          "name": "reference_version_source_check",
+          "value": "coalesce(\"reference_version\".\"source\"->>'kind' = 'dispense'\n    and \"reference_version\".\"source\"->>'dispenseId' = \"reference_version\".\"source_dispense_id\"::text, false)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sample_profile_export": {
+      "name": "sample_profile_export",
+      "schema": "",
+      "columns": {
+        "dispense_id": {
+          "name": "dispense_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "source_filename": {
+          "name": "source_filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_sha256": {
+          "name": "source_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_metadata": {
+          "name": "source_metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_exported_at": {
+          "name": "file_exported_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sample_count": {
+          "name": "sample_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_header_csv": {
+          "name": "source_header_csv",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_csv": {
+          "name": "trace_csv",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sample_profile_export_dispense_id_dispense_dispense_id_fk": {
+          "name": "sample_profile_export_dispense_id_dispense_dispense_id_fk",
+          "tableFrom": "sample_profile_export",
+          "tableTo": "dispense",
+          "columnsFrom": [
+            "dispense_id"
+          ],
+          "columnsTo": [
+            "dispense_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sample_profile_export_sample_count_check": {
+          "name": "sample_profile_export_sample_count_check",
+          "value": "\"sample_profile_export\".\"sample_count\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

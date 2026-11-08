@@ -1,16 +1,17 @@
+import { readDispenseCapture, samplePage } from '../db/trace-reader.js';
+import { publicPump, publicDispense } from './public-fields.js';
 import { Router } from 'express';
 import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { dispenseTraces, dispenses, pumps } from '../db/schema.js';
-import type { TraceObjectStore } from '../storage/trace-objects.js';
-import { readTracePage } from '../db/traces.js';
+import { dispenses, pumps } from '../db/schema.js';
+import type { CaptureObjectStore } from '../storage/object-store.js';
 import { allowedQuery, BadRequest, cycleNumber, page, pagination, positiveId, queryBoolean, queryText, timeRange, traceWindow } from './validation.js';
 
 // Use the same chemical grouping as the UI, including pumps without a resist name.
 const chemicalName = sql<string>`coalesce(${pumps.resistName}, ${pumps.fluidName}, 'Unknown')`;
 const literalSearch = (value: string) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 
-export function createDataRouter(db: Database, store: TraceObjectStore) {
+export function createDataRouter(db: Database, store: CaptureObjectStore) {
   const router = Router();
 
   router.get('/pumps', async (req, res) => {
@@ -63,8 +64,7 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
     const id = positiveId(req.params.pumpId, 'pumpId');
     const pump = await db.query.pumps.findFirst({ where: eq(pumps.id, id) });
     if (!pump) { res.status(404).json({ message: 'Pump not found' }); return; }
-    const { connectionDetails: _connectionDetails, ...publicPump } = pump;
-    res.json(publicPump);
+    res.json(publicPump(pump));
   });
 
   router.get('/pumps/:pumpId/dispenses', async (req, res) => {
@@ -106,32 +106,29 @@ export function createDataRouter(db: Database, store: TraceObjectStore) {
   router.get('/dispenses/:dispenseId', async (req, res) => {
     allowedQuery(req.query, []);
     const id = positiveId(req.params.dispenseId, 'dispenseId');
-    const dispense = await db.query.dispenses.findFirst({ where: eq(dispenses.id, id) });
-    if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
-    const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
-      .orderBy(asc(dispenseTraces.channelKey));
-    res.json({ ...dispense, traces });
+    const capture = await readDispenseCapture(db, store, id);
+    if (!capture) { res.status(404).json({ message: 'Dispense not found' }); return; }
+    res.json({ ...publicDispense(capture.dispense), traces: capture.traces });
   });
 
   router.get('/dispenses/:dispenseId/traces', async (req, res) => {
     allowedQuery(req.query, []);
     const id = positiveId(req.params.dispenseId, 'dispenseId');
-    const [dispense] = await db.select({ id: dispenses.id }).from(dispenses).where(eq(dispenses.id, id)).limit(1);
-    if (!dispense) { res.status(404).json({ message: 'Dispense not found' }); return; }
-    const traces = await db.select().from(dispenseTraces).where(eq(dispenseTraces.dispenseId, id))
-      .orderBy(asc(dispenseTraces.channelKey));
-    res.json({ items: traces });
+    const capture = await readDispenseCapture(db, store, id);
+    if (!capture) { res.status(404).json({ message: 'Dispense not found' }); return; }
+    res.json({ items: capture.traces });
   });
 
-  router.get('/dispenses/:dispenseId/traces/:traceId/samples', async (req, res) => {
+  router.get('/dispenses/:dispenseId/traces/:channelKey/samples', async (req, res) => {
     allowedQuery(req.query, ['startIndex', 'limit']);
     const dispenseId = positiveId(req.params.dispenseId, 'dispenseId');
-    const traceId = positiveId(req.params.traceId, 'traceId');
+    const channelKey = req.params.channelKey;
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(channelKey)) throw new BadRequest('Invalid channelKey');
     const { startIndex, limit } = traceWindow(req.query);
-    const [trace] = await db.select().from(dispenseTraces)
-      .where(and(eq(dispenseTraces.id, traceId), eq(dispenseTraces.dispenseId, dispenseId))).limit(1);
-    if (!trace) { res.status(404).json({ message: 'Trace not found' }); return; }
-    res.json(await readTracePage(db, trace, startIndex, limit, store));
+    const capture = await readDispenseCapture(db, store, dispenseId);
+    const result = capture && samplePage(capture, channelKey, startIndex, limit);
+    if (!result) { res.status(404).json({ message: 'Trace not found' }); return; }
+    res.json(result);
   });
 
   return router;

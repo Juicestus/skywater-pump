@@ -1,3 +1,4 @@
+import { metadataArray, nonNegativeMetadata } from './metadata-validation.js';
 import { getTableColumns, type InferInsertModel } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { decimalParts } from '../db/trace-format.js';
@@ -16,7 +17,7 @@ export function objectBody(value: unknown): Record<string, unknown> {
 export function writeFields<T extends PgTable>(table: T, value: unknown, partial = false): InferInsertModel<T> {
   const body = objectBody(value);
   const columns = getTableColumns(table);
-  const blocked = new Set(['id', 'pumpId', 'createdAt', 'recordedAt']);
+  const blocked = new Set(['id', 'pumpId', 'createdAt', 'recordedAt', 'rawBundleSha256', 'ingestedAt']);
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
     if (!Object.hasOwn(columns, key) || blocked.has(key)) throw new BadRequest(`Unknown or managed field: ${key}`);
@@ -24,6 +25,8 @@ export function writeFields<T extends PgTable>(table: T, value: unknown, partial
     if (value === null) {
       if (column.notNull) throw new BadRequest(`${key} is required`);
       result[key] = null;
+    } else if (column.dataType === 'json') {
+      result[key] = metadataArray(key, value);
     } else if (column.dataType === 'date') {
       result[key] = timestamp(value, key);
     } else if (column.columnType === 'PgNumeric') {
@@ -33,6 +36,8 @@ export function writeFields<T extends PgTable>(table: T, value: unknown, partial
       result[key] = String(value);
     } else if (column.dataType === 'number') {
       if (!Number.isSafeInteger(value)) throw new BadRequest(`${key} must be an integer`);
+      if (nonNegativeMetadata.has(key) && Number(value) < 0) throw new BadRequest(`${key} must be non-negative`);
+      if (column.columnType === 'PgInteger' && (Number(value) < -2147483648 || Number(value) > 2147483647)) throw new BadRequest(`${key} is out of range`);
       result[key] = value;
     } else {
       if (typeof value !== column.dataType) throw new BadRequest(`${key} must be a ${column.dataType}`);

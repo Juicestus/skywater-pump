@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/Juicestus/entegris-bridge",
+  "revision": "8122fd53a464fd1f488b75687e10ff7a0fd70a7d",
+  "sha256": {
+    "ML08333/pump.json": "ba568a0563d429e0c838f6a6e28d20c2541bf6aeedae2132a49e980da1ca0820",
+    "ML08333/74643/dispense.json": "229d06e24b1bb07eb076bb98f378b900ff3887ee2c09ed5baec748e647d843bd",
+    "ML08333/74643/trace.csv": "7ea9d88b5525b7e8b1245b21fe54ec19122211429c4e4e2a2a282fbaee07f60e",
+    "ML08333/74644/dispense.json": "61526b49cf67687548e72115476239e0538b21c1044b87e62f0d4008c511a7c0",
+    "ML08333/74644/trace.csv": "901c49ae222896c41d60e7ee81160a05aaf53a4c17ba90c5ce1d654a2419c80e",
+    "ML08333/74645/dispense.json": "c27de53b27e0c0cd422a31d6fbb6db0ff7407d5e257f547ca7c24b5a2745de87",
+    "ML08333/74645/trace.csv": "e327b015715828789280279af6136586e871f3d63fca2db13c6fbdc94a57f715"
+  }
+}

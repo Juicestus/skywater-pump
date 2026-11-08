@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -17,10 +18,10 @@ const execute = promisify(execFile);
 
 // Opt in with a dedicated test database: this applies the committed migrations.
 test('Python CLI and write API round-trip through PostgreSQL and the trace store', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server;
   let pumpId: number | undefined;
@@ -33,7 +34,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
         await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId));
         await db.delete(pumps).where(eq(pumps.id, pumpId));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   server = createApp(db, 'http://localhost', store).listen(0, '127.0.0.1');
@@ -84,13 +85,21 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     assert.equal(detail.refAvgDispensePressurePsi, '2.1234567890123456789');
     assert.equal(detail.pressureMatchPct, '97');
     assert.equal(detail.traces.length, 1);
-    const samples = await request(`/dispenses/${detail.id}/traces/${detail.traces[0].id}/samples?limit=2`);
+    const samples = await request(`/dispenses/${detail.id}/traces/${detail.traces[0].channelKey}/samples?limit=2`);
     assert.deepEqual(samples.values, ['8.000000', '5.000000']);
     assert.deepEqual(samples.offsetsMs, ['-500', '-250']);
     assert.equal(samples.nextStartIndex, 2);
     const unshifted = await cli('dispense', '--pump-id', String(pump.id), '--cycle', '102', '--phase', '0');
-    const other = await request(`/dispenses/${unshifted.id}/traces/${unshifted.traces[0].id}/samples?limit=1`);
+    const other = await request(`/dispenses/${unshifted.id}/traces/${unshifted.traces[0].channelKey}/samples?limit=1`);
     assert.deepEqual(other.values, ['5.000000']);
+    assert.equal((await request(`${pumpPath}/dispenses`)).items.length, 2);
+  });
+
+  await t.test('a pump cycle cannot be inserted again with a different or default trigger time', async () => {
+    const before = await request(`/dispenses/${firstDispense.id}`);
+    await request(`${pumpPath}/dispenses`, { cycleNumber: 101, triggeredAt: '2026-10-18T12:00:00Z' }, 409);
+    await request(`${pumpPath}/dispenses`, { cycleNumber: 101 }, 409);
+    assert.deepEqual(await request(`/dispenses/${firstDispense.id}`), before);
     assert.equal((await request(`${pumpPath}/dispenses`)).items.length, 2);
   });
 
@@ -104,7 +113,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     assert.equal(dispense.traces.length, 4);
     assert.ok(dispense.traces.every((trace: { sampleCount: number }) => trace.sampleCount === 2401));
     const fill = dispense.traces.find((trace: { channelKey: string }) => trace.channelKey === 'fill_pressure');
-    const samples = await request(`/dispenses/${dispense.id}/traces/${fill.id}/samples?limit=1`);
+    const samples = await request(`/dispenses/${dispense.id}/traces/${fill.channelKey}/samples?limit=1`);
     assert.deepEqual(samples.values, ['-1.000000']);
   });
 
@@ -127,7 +136,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
     ];
     const attached = await cli('traces', '--dispense-id', String(dispense.id), '--data', JSON.stringify({ channels }));
     const trace = attached.items.find((item: { channelKey: string }) => item.channelKey === 'system_status');
-    const samples = await request(`/dispenses/${dispense.id}/traces/${trace.id}/samples`);
+    const samples = await request(`/dispenses/${dispense.id}/traces/${trace.channelKey}/samples`);
     assert.deepEqual(samples.values, ['0', '1', null]);
     assert.deepEqual(samples.offsetsMs, ['-5', '0', '7']);
     await request(`/dispenses/${dispense.id}/traces`, { channels }, 409);
@@ -150,6 +159,7 @@ test('Python CLI and write API round-trip through PostgreSQL and the trace store
 
   await t.test('trace storage failure rolls back the dispense', async () => {
     const broken = createApp(db, 'http://localhost', {
+      putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
       put: async () => { throw new Error('Simulated storage failure'); }, get: store.get.bind(store),
     }).listen(0, '127.0.0.1');
     await once(broken, 'listening');

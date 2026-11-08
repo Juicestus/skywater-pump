@@ -2,46 +2,39 @@
 
 React, Express, and PostgreSQL portal for comparing SkyWater's Entegris pump data.
 
-**Current status:** Profiling reads stored pump data. Status, Confirm, Export Data,
-and live bridge ingestion are unfinished.
+Profiling reads pump CSV traces directly and preserves immutable saved references. Explicit bridge bundle ingestion is supported; a continuously running collector and public hosting remain separate work.
 
-## Quick start
+## Cloud development
 
-Requires Node.js **20.19+ or 22.12+** and npm. Run from the repository root:
+Requires Node.js **20.19+ or 22.12+** and npm. Supply the private development env file and service-account key under ignored `server/secrets/`, then run from the repository root:
 
-```bash
+```sh
 npm install
-npm run dev -w client
+ENV_FILE=secrets/dev.env npm run db:check
+ENV_FILE=secrets/dev.env npm run db:migrate
+ENV_FILE=secrets/dev.env npm run dev
 ```
 
-Open [http://localhost:5173/?demo=1](http://localhost:5173/?demo=1) for mock data
-without a backend.
+Alternatively configure private `server/.env` using `server/.env.example` and omit `ENV_FILE`. Preserve an existing env file before activation. Runtime uses Cloud SQL and GCS directly from Node, without Docker, gcloud login or an external SQL proxy. The API defaults to port **5001**; open [Profiling](http://localhost:5173). Never put credentials in frontend variables.
 
-## Backend development
+The supplied key can access all three environments. Database names and GCS folders separate their data; this credential is not restricted to one environment. Run `ENV_FILE=secrets/dev.env npm run cloud:check` as a separate diagnostic: it verifies SQL and GCS access, then currently exits nonzero because its isolation check requires dev/test credentials to be denied production reads. See [access verification and isolation](docs/cloud-operations.md#access-verification-and-isolation).
 
-For first-time setup, install dependencies as above, then:
-
-```bash
-cp server/.env.example server/.env
-npm run db:local:up
-npm run db:migrate
-npm run dev
+```sh
+ENV_FILE=secrets/dev.env npm run bridge:import -- server/test/fixtures/bridge-8122fd5 ML08333/74645/dispense.json
+npm test
+npm run build
 ```
 
-Open [http://localhost:5173](http://localhost:5173) for database-backed Profiling.
-The API defaults to port **5001**.
+API tests require an explicit test target and are not included in `npm test`. Use the [cloud API test command](docs/cloud-operations.md#tests-and-local-fallback) to select `skywater_test` with the supplied shared key. The original `postgres` administrator is reused; no extra SQL users are needed.
 
-- `db:local:up` requires Docker Desktop. For an existing PostgreSQL server, set
-  `DATABASE_URL` in `server/.env` and skip that command.
-- Keep an existing `.env`; update it against `.env.example` as needed. Stop the
-  server before running migrations.
-- For example data, run `git submodule update --init --recursive`, then
-  `npm run db:seed`.
-- Back up PostgreSQL and `TRACE_OBJECT_DIR` together; traces default to
-  `server/data/trace-objects`.
+## Demo and explicit local development
+
+Run `npm run dev -w client` and open [demo mode](http://localhost:5173/?demo=1) for mock data. Direct PostgreSQL and local trace storage remain explicit options; Docker Compose is optional (`npm run db:local:up`). Cloud errors never silently fall back to local data.
 
 ## Documentation
 
+- [Recreate the Google Cloud setup](docs/cloud-setup.md)
+- [Cloud startup, access, CSV ingestion and rollback](docs/cloud-operations.md)
 - [Demo data](docs/demo-data.md)
 - [Comparison references](docs/parallel-reference-system-notes/README.md)
 - [Data model and ERD](docs/database/README.md)

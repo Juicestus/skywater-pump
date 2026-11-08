@@ -4,28 +4,28 @@ import { initialProfilingState, profilingReducer, sourceDispenseId, type Referen
 import type { Profile } from '../src/profiles.ts'
 import type { ReferenceProfile, ReferenceVersion } from '../src/api.ts'
 
-const dispense = (id: number, pumpId = 1): Profile => ({
-  dispenseId: id, cycleNumber: 7, recordedAt: `2026-10-20T00:0${id}:00Z`,
+const dispense = (id: number, pumpId = 1, cycleNumber = id): Profile => ({
+  dispenseId: id, cycleNumber, recordedAt: `2026-10-20T00:0${id}:00Z`,
   pump: { id: pumpId, serial: `P${pumpId}`, name: `Pump ${pumpId}`, chemical: 'NEG', latest: null },
 })
 const selected = (profile: Profile): ReferenceSelection => ({ kind: 'dispense', profile })
 const version = (id: number, sourceId: number, versionNumber: number): ReferenceVersion => ({
   id, referenceId: 1, versionNumber, createdAt: '2026-10-20T12:00:00Z', notes: null, channels: [],
   source: { kind: 'dispense', dispenseId: sourceId, pumpSerial: 'P2', pumpName: 'Pump 2', chemical: 'NEG',
-    cycleNumber: 7, triggeredAt: '2026-10-20T00:00:00Z', recipeNumber: 3, referenceCycleNumber: 2,
+    cycleNumber: sourceId, triggeredAt: '2026-10-20T00:00:00Z', recipeNumber: 3, referenceCycleNumber: 2,
     pressureMatchPct: '97.125', flowMatchPct: null },
 })
 const saved = (chosen: ReferenceVersion): ReferenceSelection => ({ kind: 'saved', version: chosen,
   reference: { id: 1, name: 'NEG baseline', chemical: 'NEG', description: null,
     createdAt: '2026-10-20T12:00:00Z', latestVersion: version(12, 4, 2) } satisfies ReferenceProfile })
 
-test('choose one base before adding references; repeating cycle numbers remain separate stored dispenses', () => {
+test('choose one base before adding references; cycles shared across pumps retain separate dispenses', () => {
   assert.equal(profilingReducer(initialProfilingState, { type: 'add', selection: selected(dispense(2)) }), initialProfilingState)
   let state = profilingReducer(initialProfilingState, { type: 'base', profile: dispense(1) })
   state = profilingReducer(state, { type: 'add', selection: selected(dispense(1)) })
   assert.equal(state.references.length, 0, 'the base cannot be added as its own reference')
   state = profilingReducer(state, { type: 'add', selection: selected(dispense(2)) })
-  state = profilingReducer(state, { type: 'add', selection: selected(dispense(3, 2)) })
+  state = profilingReducer(state, { type: 'add', selection: selected(dispense(3, 2, 2)) })
   assert.equal(state.base!.dispenseId, 1)
   assert.deepEqual(state.references.map((slot) => sourceDispenseId(slot.selection)), [2, 3])
   assert.equal(profilingReducer(state, { type: 'add', selection: selected(dispense(2)) }), state)

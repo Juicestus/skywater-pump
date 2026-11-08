@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -13,10 +14,10 @@ import { testTraceStore } from './trace-store.js';
 import { getAllSamples } from '../../client/src/api.js';
 
 test('paged discovery, latest summaries, cycle lookup, and complete selected traces', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server | undefined;
   let pumpIds: number[] = [];
@@ -27,7 +28,7 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
         await db.delete(dispenses).where(inArray(dispenses.pumpId, pumpIds));
         await db.delete(pumps).where(inArray(pumps.id, pumpIds));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   const tag = `READ-${randomUUID()}`;
@@ -40,12 +41,13 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
   const history = await db.insert(dispenses).values([
     { pumpId: inserted[0].id, cycleNumber: 900, triggeredAt: new Date('2026-10-17T00:00:00Z') },
     { pumpId: inserted[0].id, cycleNumber: 2, triggeredAt: new Date('2026-10-19T00:00:00Z') },
-    { pumpId: inserted[0].id, cycleNumber: 900, triggeredAt: new Date('2026-10-18T00:00:00Z') },
+    { pumpId: inserted[0].id, cycleNumber: 3, triggeredAt: new Date('2026-10-18T00:00:00Z') },
     { pumpId: inserted[0].id, cycleNumber: 901, triggeredAt: new Date('2026-10-16T00:00:00Z') },
-    { pumpId: inserted[2].id, cycleNumber: 7, triggeredAt: new Date('2026-10-20T00:00:00Z') },
+    { pumpId: inserted[2].id, cycleNumber: 900, triggeredAt: new Date('2026-10-20T00:00:00Z') },
   ]).returning();
   let objectReads = 0;
   server = createApp(db, 'http://localhost', {
+    putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
     put: store.put.bind(store),
     get: async (reference) => { objectReads += 1; return store.get(reference); },
   }).listen(0, '127.0.0.1');
@@ -83,14 +85,16 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
     assert.deepEqual(next.items, [`${tag}-B`]);
     assert.equal(next.nextCursor, null);
   });
-  await t.test('history is bounded and repeated cycle numbers remain separate records', async () => {
+  await t.test('history is bounded and cycle lookup is scoped to one pump', async () => {
     const path = `/pumps/${inserted[0].id}/dispenses`;
     const first = await read(`${path}?limit=2`);
     assert.deepEqual(first.items.map((dispense: { id: number }) => dispense.id), [history[1].id, history[2].id]);
     const next = await read(`${path}?limit=2&cursor=${first.nextCursor}`);
     assert.deepEqual(next.items.map((dispense: { id: number }) => dispense.id), [history[0].id, history[3].id]);
-    const repeats = await read(`${path}?cycleNumber=900`);
-    assert.deepEqual(repeats.items.map((dispense: { id: number }) => dispense.id), [history[2].id, history[0].id]);
+    const cycle = await read(`${path}?cycleNumber=900`);
+    assert.deepEqual(cycle.items.map((dispense: { id: number }) => dispense.id), [history[0].id]);
+    const otherPump = await read(`/pumps/${inserted[2].id}/dispenses?cycleNumber=900`);
+    assert.deepEqual(otherPump.items.map((dispense: { id: number }) => dispense.id), [history[4].id]);
     await read(`${path}?cycleNumber=-1`, 400);
     await read('/pumps?hasDispenses=yes', 400);
     await read('/pumps?q=a&q=b', 400);
@@ -105,7 +109,7 @@ test('paged discovery, latest summaries, cycle lookup, and complete selected tra
     const realFetch = globalThis.fetch;
     const mock = t.mock.method(globalThis, 'fetch', (input: string, init?: RequestInit) => realFetch(new URL(input, origin), init));
     try {
-      assert.deepEqual(await getAllSamples(history[1].id, traces[0].id), { offsetsMs, values });
+      assert.deepEqual(await getAllSamples(history[1].id, traces[0].channelKey), { offsetsMs, values });
       assert.equal(objectReads, 2);
     } finally { mock.mock.restore(); }
     assert.equal((await db.select().from(dispenses).where(eq(dispenses.pumpId, inserted[0].id))).length, 4);

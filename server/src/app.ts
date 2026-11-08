@@ -1,3 +1,5 @@
+import { CsvUnavailable } from './db/csv-traces.js';
+import { createTraceObjectStore, type CaptureObjectStore } from './storage/object-store.js';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import { sql } from 'drizzle-orm';
@@ -5,11 +7,10 @@ import type { Database } from './db/client.js';
 import { createDataRouter } from './api/routes.js';
 import { createWriteRouter } from './api/write-routes.js';
 import { TraceObjectExists } from './db/traces.js';
-import { LocalTraceObjectStore, type TraceObjectStore } from './storage/trace-objects.js';
 import { BadRequest } from './api/validation.js';
 import { createReferenceRouter, MissingReference } from './api/reference-routes.js';
 
-export function createApp(db: Database, clientUrl: string, store: TraceObjectStore = new LocalTraceObjectStore()) {
+export function createApp(db: Database, clientUrl: string, store: CaptureObjectStore = createTraceObjectStore()) {
   const app = express();
   app.use(cors({ origin: clientUrl }));
   app.use(express.json({ limit: '10mb' }));
@@ -27,6 +28,7 @@ export function createApp(db: Database, clientUrl: string, store: TraceObjectSto
   app.use('/api', createReferenceRouter(db, store));
   app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
   const errorHandler: ErrorRequestHandler = (_err, _req, res, _next) => {
+    if (_err instanceof CsvUnavailable) { res.status(503).json({ message: _err.message, traceStatus: 'pending' }); return; }
     if (_err instanceof MissingReference) {
       res.status(404).json({ message: _err.message });
       return;

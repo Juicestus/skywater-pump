@@ -16,6 +16,7 @@ test('imports real vendor metadata, decimal measurements, and reference values',
   assert.equal(profile.dispense.referenceCycleNumber, 34812);
   assert.equal(profile.dispense.pressureMatchPct, '97');
   assert.equal(profile.dispense.refPressureMatchPct, '100');
+  assert.equal(profile.dispense.referenceReadyPressurePsi, '1.99');
   assert.equal(profile.dispense.readyCorrectionMl, '-0.02');
   assert.equal(profile.dispense.dispensedFlowVolumeMl, '0.00');
   assert.equal(profile.dispense.sampleIntervalMs, 5);

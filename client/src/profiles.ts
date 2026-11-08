@@ -28,7 +28,7 @@ export interface Pump {
   latest: DispenseIdentity | null
 }
 
-// Summaries have no sample arrays. Database IDs identify records even after cycle counters reset.
+// Summaries have no sample arrays. Database IDs identify records independently of cycle numbers.
 export interface Profile {
   dispenseId: number
   cycleNumber: number

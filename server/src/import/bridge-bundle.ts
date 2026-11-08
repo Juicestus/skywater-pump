@@ -1,5 +1,5 @@
 import { open, realpath } from 'node:fs/promises';
-import { dirname, resolve, sep, posix } from 'node:path';
+import { resolve, sep, posix } from 'node:path';
 import { safeObjectPath } from '../config.js';
 import { MAX_OBJECT_BYTES, type CaptureObjectStore } from '../storage/object-store.js';
 
@@ -7,6 +7,18 @@ export type BridgeBundle = { pumpJson: Buffer; dispenseJson: Buffer; traceCsv: B
 export function readJson(bytes: Buffer) {
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
   catch { throw new Error('Invalid bridge JSON (UTF-8 object required)'); }
+}
+function pumpPath(dispensePath: string, source: Record<string, unknown>) {
+  // FileDBWriter stores rows separately from waveform objects; older bundles keep
+  // pump.json beside the cycle folders. Both resolve within the supplied root.
+  if (posix.dirname(dispensePath) === 'tables/dispense') {
+    const serial = source.serial_number;
+    if (typeof serial !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(serial)) {
+      throw new Error('Invalid bridge serial_number');
+    }
+    return `tables/pump/${serial}.json`;
+  }
+  return `${posix.dirname(posix.dirname(dispensePath))}/pump.json`;
 }
 export async function readLocalBundle(root: string, dispensePath: string): Promise<BridgeBundle> {
   const directory = await realpath(root);
@@ -24,7 +36,7 @@ export async function readLocalBundle(root: string, dispensePath: string): Promi
   safeObjectPath(dispensePath);
   const dispenseJson = await read(dispensePath, 1024 * 1024);
   const source = readJson(dispenseJson);
-  const pumpJson = await read(`${dirname(dirname(dispensePath))}/pump.json`, 1024 * 1024);
+  const pumpJson = await read(pumpPath(dispensePath, source), 1024 * 1024);
   const traceCsv = await read(safeObjectPath(source.trace_object_uri));
   return { pumpJson, dispenseJson, traceCsv };
 }
@@ -33,7 +45,7 @@ export async function readGcsBundle(store: CaptureObjectStore, root: string, dis
   safeObjectPath(dispensePath);
   const dispenseJson = await store.readRaw(root + dispensePath, 1024 * 1024);
   const source = readJson(dispenseJson);
-  const pumpJson = await store.readRaw(`${root}${posix.dirname(posix.dirname(dispensePath))}/pump.json`, 1024 * 1024);
+  const pumpJson = await store.readRaw(root + pumpPath(dispensePath, source), 1024 * 1024);
   const uri = source.trace_object_uri;
   const traceCsv = await store.readRaw(typeof uri === 'string' && uri.startsWith('gs://') ? uri : root + safeObjectPath(uri));
   return { pumpJson, dispenseJson, traceCsv };

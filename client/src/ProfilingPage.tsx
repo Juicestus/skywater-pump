@@ -7,10 +7,8 @@ import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
 import { BASE_KEY, initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
 import { readingAt, toProfile, TRACE_OPTIONS, type FullTrace, type Pump, type TraceName } from './profiles'
-import { formatNumber, formatUnit, type ChartAxis } from './chartAxes'
+import { formatNumber, formatUnit } from './chartAxes'
 import { queryClient } from './queryClient'
-
-// `column` is the shorter name used in the profile table's header.
 
 const COLORS = ['#2f5f9e', '#d1603d', '#3f8f5a', '#b33a6b', '#7a5ab8', '#a07a1c', '#2a8c99', '#8c4a2f', '#c23b3b', '#76862a']
 const colorFor = (color: number) => COLORS[color % COLORS.length]

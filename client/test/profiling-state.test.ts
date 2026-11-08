@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { initialProfilingState, profilingReducer, sourceDispenseId, type ReferenceSelection } from '../src/profilingState.ts'
+import { BASE_KEY, initialProfilingState, profilingReducer, sourceDispenseId, type ReferenceSelection } from '../src/profilingState.ts'
 import type { Profile } from '../src/profiles.ts'
 import type { ReferenceProfile, ReferenceVersion } from '../src/api.ts'
 
@@ -62,17 +62,22 @@ test('saving a selected reference retains its row and chosen version without cha
   assert.equal((state.references[0].selection as Extract<ReferenceSelection, { kind: 'saved' }>).version.id, 11)
 })
 
-test('hiding/removing references keeps the base, while clearing the base clears the session', () => {
+test('hiding/removing references keeps the base, and bulk actions preserve the selected base', () => {
   let state = profilingReducer(initialProfilingState, { type: 'base', profile: dispense(1) })
   state = profilingReducer(state, { type: 'add', selection: selected(dispense(2)) })
   const key = state.references[0].key
   state = profilingReducer(state, { type: 'toggle', key })
   assert.equal(state.references[0].hidden, true)
   assert.equal(state.base!.dispenseId, 1)
-  state = profilingReducer(state, { type: 'remove', key })
+  state = profilingReducer(state, { type: 'remove', keys: [key, BASE_KEY] })
   assert.equal(state.references.length, 0)
   assert.equal(state.base!.dispenseId, 1)
   state = profilingReducer(state, { type: 'add', selection: selected(dispense(3)) })
   assert.equal(state.references[0].color, 1, 'a freed color is reused')
-  assert.deepEqual(profilingReducer(state, { type: 'clear' }), initialProfilingState)
+  state = profilingReducer(state, { type: 'setHidden', keys: [BASE_KEY, state.references[0].key], hidden: true })
+  assert.equal(state.baseHidden, true)
+  assert.equal(state.references[0].hidden, true)
+  state = profilingReducer(state, { type: 'base', profile: dispense(4) })
+  assert.equal(state.baseHidden, false)
+  assert.equal(state.references[0].hidden, true)
 })

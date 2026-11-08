@@ -14,11 +14,13 @@ export const toCsv = (header: string[], rows: Cell[][]) =>
   [header, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
 
 export const SUMMARY_HEADER = ['dispense_id', 'cycle_number', 'triggered_at', 'recipe_number', 'reference_cycle_number',
-  'pressure_match_pct', 'flow_match_pct', 'dispensed_motor_volume_ml', 'avg_dispense_pressure_psi', 'cycle_duration_s']
+  'pressure_match_pct', 'flow_match_pct', 'dispensed_motor_volume_ml', 'avg_dispense_pressure_psi', 'cycle_duration_s',
+  'dispense_volume_measured_ml', 'confirmation_pct']
 
 export const summaryRow = (dispense: DispenseSummary): Cell[] => [dispense.id, dispense.cycleNumber, dispense.triggeredAt,
   dispense.recipeNumber, dispense.referenceCycleNumber, dispense.pressureMatchPct, dispense.flowMatchPct,
-  dispense.dispensedMotorVolumeMl, dispense.avgDispensePressurePsi, dispense.cycleDurationS]
+  dispense.dispensedMotorVolumeMl, dispense.avgDispensePressurePsi, dispense.cycleDurationS,
+  dispense.dispenseVolumeMeasuredMl, dispense.confirmationPct]
 
 // Long format: one row per sample, so any mix of dispenses and channels fits one file.
 export const TRACE_HEADER = ['dispense_id', 'cycle_number', 'triggered_at', 'channel', 'offset_ms', 'value', 'unit']

@@ -48,6 +48,8 @@ export interface DispenseSummary extends DispenseIdentity {
   pressureMatchPct: Decimal | null
   flowMatchPct: Decimal | null
   dispensedMotorVolumeMl: Decimal | null
+  dispenseVolumeMeasuredMl: Decimal | null
+  confirmationPct: Decimal | null
   avgDispensePressurePsi: Decimal | null
   cycleDurationS: Decimal | null
 }

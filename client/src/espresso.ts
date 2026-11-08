@@ -28,6 +28,7 @@ const shots: DispenseSummary[] = Array.from({ length: SHOTS }, (_, index) => {
     id: -(901 + index), pumpId: PUMP_ID, cycleNumber: SHOTS - index, triggeredAt: at.toISOString(),
     recipeNumber: 9, referenceCycleNumber: null, pressureMatchPct: '100.000', flowMatchPct: '100.000',
     dispensedMotorVolumeMl: '36.0', avgDispensePressurePsi: String(BREW_PSI), cycleDurationS: '28.0',
+    dispenseVolumeMeasuredMl: null, confirmationPct: null,
   }
 })
 espressoPump.latestDispense = shots[0]
@@ -47,8 +48,8 @@ for (let ms = 0; ms <= DURATION_MS; ms += SAMPLE_MS) {
 }
 
 const names = Object.keys(CHANNELS) as TraceName[]
-const traces = (shot: DispenseSummary): Trace[] => names.map((name, index) => ({
-  id: shot.id * 10 - index, dispenseId: shot.id, channelKey: CHANNELS[name],
+const traces = (shot: DispenseSummary): Trace[] => names.map((name) => ({
+  dispenseId: shot.id, channelKey: CHANNELS[name],
   unit: name.endsWith('Pressure') ? 'psi' : 'fraction of stroke', valueKind: 'measurement',
   sampleCount: SHOT[name].length, startOffsetMs: '0', sampleIntervalMs: String(SAMPLE_MS), recordedAt: shot.triggeredAt,
 }))
@@ -64,14 +65,14 @@ export function espressoGet(path: string, query: Record<string, string | number 
     const items = matches.slice(start, start + limit)
     return { items, nextCursor: start + limit < matches.length ? String(items[items.length - 1].id) : null } satisfies Page<DispenseSummary>
   }
-  const match = /^\/dispenses\/(-\d+)(?:\/traces(?:\/(-\d+)\/samples)?)?$/.exec(path)
+  const match = /^\/dispenses\/(-\d+)(?:\/traces(?:\/([^/]+)\/samples)?)?$/.exec(path)
   const shot = match && shots.find((item) => item.id === Number(match[1]))
   if (!match || !shot) throw new ApiError(404, 'Out of coffee')
   const metadata = traces(shot)
   if (path.endsWith('/traces')) return { items: metadata }
   if (!match[2]) return { ...shot, traces: metadata, jobInfo: 'Double shot', firmwareVersion: null,
     sampleIntervalMs: SAMPLE_MS, recordedAt: shot.triggeredAt } satisfies Dispense
-  const trace = metadata.find((item) => item.id === Number(match[2]))
+  const trace = metadata.find((item) => item.channelKey === decodeURIComponent(match[2]))
   if (!trace) throw new ApiError(404, 'Out of coffee')
   const values = SHOT[names.find((name) => CHANNELS[name] === trace.channelKey)!]
   const startIndex = Number(query.startIndex ?? 0)

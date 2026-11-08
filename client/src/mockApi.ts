@@ -10,6 +10,7 @@ const summaries: DispenseSummary[] = PROFILES.map((profile, index) => ({
   triggeredAt: profile.recordedAt,
   recipeNumber: null, referenceCycleNumber: null, pressureMatchPct: null, flowMatchPct: null,
   dispensedMotorVolumeMl: null, avgDispensePressurePsi: null, cycleDurationS: null,
+  dispenseVolumeMeasuredMl: null, confirmationPct: null,
 }))
 const newest = (items: DispenseSummary[]) => [...items].sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt) || b.id - a.id)
 const pumps: Pump[] = PUMPS.map((pump, index) => ({

@@ -1,0 +1,22 @@
+{
+    "pump_id": null,
+    "serial_number": "INTEGRATION-MOCK",
+    "pump_name": "PUMP-B",
+    "model_name": "IntelliGen MV",
+    "firmware_version": "MV 1011.1536 Rev C",
+    "customer_name": "End user name ",
+    "fab_name": "FAB7",
+    "tool_name": "TRACK-03",
+    "coater_name": "COT2",
+    "nozzle_name": "R3",
+    "resist_name": "FL9550",
+    "fluid_name": "Fluid Name",
+    "system_address": 2,
+    "connection_details": "2:127.0.0.1:59691:COM8",
+    "module_type": "0",
+    "created_at": null,
+    "serial_number_from_status": "INTEGRATION-MOCK",
+    "read_at": "2026-11-08T21:31:09Z",
+    "pump_clock_offset_sec": -34173069.58782005,
+    "problems": []
+}

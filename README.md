@@ -2,7 +2,7 @@
 
 React, Express, and PostgreSQL portal for comparing SkyWater's Entegris pump data.
 
-Profiling reads pump CSV traces directly and preserves immutable saved references. Explicit bridge bundle ingestion is supported; a continuously running collector and public hosting remain separate work.
+Profiling reads pump CSV traces directly and preserves immutable saved references. The bridge supports periodic collection, local files, and direct Cloud SQL/GCS writes; explicit bridge bundle ingestion is also supported.
 
 ## Cloud development
 
@@ -38,6 +38,7 @@ Run `npm run dev -w client` and open [demo mode](http://localhost:5173/?demo=1) 
 - [Demo data](docs/demo-data.md)
 - [Comparison references](docs/parallel-reference-system-notes/README.md)
 - [Data model and ERD](docs/database/README.md)
+- [Integration revisions and verification](docs/integration-validation.md)
 
 ## Team
 

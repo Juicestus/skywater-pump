@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import './App.css'
 import type { Pump } from './profiles'
 import { toPump } from './profiles'
-import { DEMO_MODE, getPump, getDispenses} from './api'
+import { DEMO_MODE, getPump, getDispenses, type DispenseIdentity } from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
 import { ExportDataPage } from './ExportDataPage'
@@ -26,7 +26,7 @@ function ConfirmPage() {
   return <h1>Confirm</h1>
 }
 
-const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {
+const PAGES: Record<Page, (props: { pump?: Pump; onLatestDispense: (pumpId: number, latest: DispenseIdentity | null) => void }) => ReactElement> = {
   Status: StatusPage,
   Profiling: ProfilingPage,
   Confirm: ConfirmPage,
@@ -44,6 +44,13 @@ function App() {
   })
   const [pump, setPump] = useState<Pump | undefined>()
   const [initialPumpId] = useState(() => Number(new URLSearchParams(location.search).get('pump')))
+  const updateLatestDispense = useCallback((pumpId: number, latest: DispenseIdentity | null) => {
+    setPump((current) => {
+      if (!current || current.id !== pumpId || (current.latest?.id === latest?.id
+        && current.latest?.triggeredAt === latest?.triggeredAt)) return current
+      return { ...current, latest }
+    })
+  }, [])
 
   //write the URL when state changes
   useEffect(() => {
@@ -125,7 +132,7 @@ function App() {
               Demo mode · Showing sample data. <a href="?">Use database</a>
             </p>
           )}
-          <PageContent pump={pump} />
+          <PageContent pump={pump} onLatestDispense={updateLatestDispense} />
         </main>
       </div>
   )

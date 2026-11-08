@@ -112,7 +112,7 @@ export function ExportDataPage({ pump }: { pump?: Pump }) {
           setProgress(`Fetching traces ${index + 1} / ${chosen.length}…`)
           const { items } = await getTraces(dispense.id, signal)
           const traces = channels.flatMap((name) => items.filter((trace) => trace.channelKey === CHANNELS[name]))
-          const samples = await Promise.all(traces.map((trace) => getAllSamples(dispense.id, trace.id, signal)))
+          const samples = await Promise.all(traces.map((trace) => getAllSamples(dispense.id, trace.channelKey, signal)))
           traces.forEach((trace, at) => rows.push(...traceRows(dispense, trace, samples[at])))
         }
         csv = toCsv(TRACE_HEADER, rows)
@@ -183,12 +183,14 @@ export function ExportDataPage({ pump }: { pump?: Pump }) {
       {preview.data && preview.data.items.length > 0 && <>
         <div className="profile-table-wrap"><table className="profile-table">
           <thead><tr><th scope="col">Cycle</th><th scope="col">Time</th><th scope="col">Recipe</th>
-            <th scope="col">Pump DC</th><th scope="col">Volume (mL)</th><th scope="col">Avg press. (psi)</th></tr></thead>
+            <th scope="col">Pump DC</th><th scope="col">Motor volume (mL)</th><th scope="col">Measured volume (mL)</th>
+            <th scope="col">Confirmation (%)</th><th scope="col">Avg press. (psi)</th></tr></thead>
           <tbody>{preview.data.items.map((dispense) => <tr key={dispense.id}>
             <td>{dispense.cycleNumber}</td><td>{new Date(dispense.triggeredAt).toLocaleString()}</td>
             <td>{show(dispense.recipeNumber)}</td>
             <td>{dispense.pressureMatchPct === null ? '—' : `${dispense.pressureMatchPct}%`}</td>
-            <td>{show(dispense.dispensedMotorVolumeMl)}</td><td>{show(dispense.avgDispensePressurePsi)}</td>
+            <td>{show(dispense.dispensedMotorVolumeMl)}</td><td>{show(dispense.dispenseVolumeMeasuredMl)}</td>
+            <td>{show(dispense.confirmationPct)}</td><td>{show(dispense.avgDispensePressurePsi)}</td>
           </tr>)}</tbody>
         </table></div>
         <small className="export-preview-note">{preview.data.nextCursor ? 'Newest 10 shown; more in range.' : 'All dispenses in range shown.'}</small>

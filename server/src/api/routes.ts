@@ -92,6 +92,8 @@ export function createDataRouter(db: Database, store: CaptureObjectStore) {
       referenceCycleNumber: dispenses.referenceCycleNumber,
       pressureMatchPct: dispenses.pressureMatchPct, flowMatchPct: dispenses.flowMatchPct,
       dispensedMotorVolumeMl: dispenses.dispensedMotorVolumeMl,
+      dispenseVolumeMeasuredMl: dispenses.dispenseVolumeMeasuredMl,
+      confirmationPct: dispenses.confirmationPct,
       avgDispensePressurePsi: dispenses.avgDispensePressurePsi,
       cycleDurationS: dispenses.cycleDurationS,
     }).from(dispenses).where(and(

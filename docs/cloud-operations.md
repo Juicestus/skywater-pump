@@ -63,23 +63,37 @@ ENV_FILE=secrets/dev.env APP_ENV=prod DB_NAME=skywater_prod GCS_PREFIX=prod/ \
 
 ## Bridge ingestion
 
-Example using the pinned fixture:
+Initialize the pinned bridge with `git submodule update --init --recursive`. Install `bridge/py/requirements.txt` in a Python virtual environment. Its collector runs with:
+
+```sh
+python bridge/py/bridge.py --config /path/to/pumps.csv --out /path/to/out --nopush --once
+```
+
+Omit `--once` for periodic collection using each pump's `frequency_s`. To push directly to Cloud SQL/GCS, replace `--nopush` with `--env /absolute/path/to/bridge.env`. The bridge uses the same cloud setting names as the server, but resolves `GOOGLE_APPLICATION_CREDENTIALS` relative to its env file, whereas the server resolves it relative to `server/`. Use an absolute key path in the bridge env file. The bridge does not enforce the server's `APP_ENV` guards, so explicitly select the intended database and prefix in that private file. Python installations without a configured CA bundle need their certificate setup completed before cloud connections will work; retain TLS verification.
+
+The current FileDBWriter layout stores pump rows at `tables/pump/<serial>.json`, dispense rows at `tables/dispense/<serial>_<cycle>.json`, and waveform-only CSVs at `objects/profiles/<serial>/<cycle>.csv`. Import a row from that output root:
+
+```sh
+ENV_FILE=secrets/dev.env npm run bridge:import -- /path/to/out tables/dispense/ML08333_74645.json
+```
+
+The original bundle layout remains supported. Example using the older pinned fixture:
 
 ```sh
 ENV_FILE=secrets/dev.env npm run bridge:import -- server/test/fixtures/bridge-8122fd5 ML08333/74645/dispense.json
 ```
 
-The first argument is the bundle root; the second is the relative `serial/cycle/dispense.json`. `pump.json` sits at `serial/pump.json`; the trace path in dispense JSON resolves within that root. Paths with traversal, absolute paths and symlinks outside the bundle are rejected. A GCS root works too, such as `gs://skywater-pump-pump-data/dev/incoming/run-001/`; all objects must remain inside the selected environment. Reads are bounded (1 MiB JSON, 64 MiB trace/object).
+The first argument is the bundle root; the second is the relative dispense JSON path. For the original layout, `pump.json` sits at `serial/pump.json`; for the table layout, the dispense's serial selects its pump row. The trace path in dispense JSON resolves within the root. Paths with traversal, absolute paths and symlinks outside the local bundle are rejected. Either layout can also be loaded from a GCS root, such as `gs://skywater-pump-pump-data/dev/incoming/run-001/`; all objects must remain inside the selected environment. Reads are bounded (1 MiB JSON, 64 MiB trace/object).
 
 The command archives original metadata JSON and waveform CSV bytes under `raw/<serial>/<capture-hash>/<bundle-hash>/`. Archive paths retain the serial, cycle and trigger-time hash; SQL capture identity is the pump/cycle pair. Creation is conditional and duplicate bytes are verified. Raw CSV URIs include SHA-256. After verifying the archive, the command stores the dispense metadata and CSV URI transactionally. Bridge imports do not create normalized JSON trace objects or per-channel SQL rows; the API reads channels directly from the CSV, preserving decimal strings, units, null positions, codes/bitfields and negative times. A rollback can leave an unreferenced immutable archive, never a committed reference to missing bytes.
 
 Concurrent retries with identical dispense JSON and CSV return the same pump/dispense IDs and `duplicate` status. The shared `pump.json` can change independently: a newer `read_at` updates the pump observation without replacing the original dispense, CSV URI, archive hash or saved references. Older pump observations cannot overwrite a newer installation snapshot. The full bundle hash still verifies archive integrity, but pump metadata does not participate in capture conflict detection. Reusing a pump/cycle pair with a different trigger time, changed dispense JSON or changed CSV bytes raises a conflict and leaves the candidate archive available for diagnosis. Existing direct-CSV or JSON-only captures without an archived bundle must have the same trigger time and samples before a duplicate is accepted. There is no automatic repaired-capture promotion.
 
-For direct SQL/GCS writers, upload the complete CSV and insert the corresponding SQL metadata with the same identity rules. Set `trace_object_uri` to the full CSV URI within the configured environment. Companion JSON files and reconciliation are not needed. Do not set generated IDs for new rows or write reference objects yourself. Use a new URI for a changed capture.
+The pinned bridge's direct GCP writer uploads waveform CSVs to `<prefix>profiles/<serial>/<cycle>.csv`, then upserts the SQL metadata using the pump/cycle key. It resolves serials to generated pump IDs and omits generated IDs on inserts. Companion JSON files and reconciliation are not needed. Unlike the immutable bundle importer, the direct writer can replace the CSV and metadata for an existing cycle, including repaired captures. Its local collection history avoids replacing cleaner captures with worse ones, but does not coordinate multiple writers; use one collector per pump. Source CSVs are cached by the API for up to 60 seconds, and selected source profiles refresh every 60 seconds. Saved reference versions retain their immutable snapshots.
 
 The CSV can start directly with the `Time(sec)` and channel-name row, followed by samples. This waveform-only layout uses `sample_interval_ms` from SQL; sample counts, timing, phase indexes and channel values are still validated against the stored metadata. The original export layout with metadata followed by `END OF HEADER` is also supported, and its header fields are checked against the supplied metadata.
 
-Direct writers can target `ON CONFLICT (pump_id, cycle_number)` or `ON CONFLICT ON CONSTRAINT dispense_pump_cycle_key`. Use `DO NOTHING` to preserve an existing capture on retries; changing metadata or replacing its CSV requires an explicit update. The write API returns HTTP 409 for a second insert of the same pump/cycle, even if its trigger time differs. Different pumps may use the same cycle number.
+Direct writers can target `ON CONFLICT (pump_id, cycle_number)` or `ON CONFLICT ON CONSTRAINT dispense_pump_cycle_key`. The pinned bridge uses `DO UPDATE`; writers that must preserve existing captures can use `DO NOTHING` and a new URI for an explicit replacement. The write API returns HTTP 409 for a second insert of the same pump/cycle, even if its trigger time differs. Different pumps may use the same cycle number.
 
 Pump and dispense measurement columns use the names from the bridge JSON, including `reference_ready_pressure_psi`. The dispense's `serial_number` is a lookup key: resolve it against `pump.serial_number` and write the resulting `pump_id` on `dispense`. Omit null generated `pump_id`/`dispense_id` values and `pump.created_at` on inserts so PostgreSQL supplies them; retain the bridge's `dispense.recorded_at` collection time.
 

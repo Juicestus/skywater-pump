@@ -12,7 +12,7 @@ if (process.env.TEST_DATABASE_URL) {
 const config = environmentSettings();
 assertTarget(config, 'test');
 const prefix = `test/api-${randomUUID()}/`;
-const files = ['test/write-api.test.ts', 'test/read-api.test.ts', 'test/reference-api.test.ts', 'test/bridge-api.test.ts', 'test/profile-import-api.test.ts'];
+const files = ['test/write-api.test.ts', 'test/read-api.test.ts', 'test/reference-api.test.ts', 'test/bridge-api.test.ts', 'test/latest-bridge-api.test.ts', 'test/profile-import-api.test.ts'];
 const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', ...files], {
   cwd: serverDirectory, stdio: 'inherit', env: { ...process.env, RUN_API_TESTS: '1', GCS_PREFIX: prefix },
 });

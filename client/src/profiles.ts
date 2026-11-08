@@ -1,4 +1,5 @@
 import type { Decimal, DispenseIdentity, Pump as ApiPump } from './api'
+import type { ChartAxis } from './chartAxes'
 
 export type TraceName = 'dispensePressure' | 'dispensePosition' | 'fillPressure' | 'fillPosition'
 export const CHANNELS: Record<TraceName, string> = {
@@ -11,6 +12,13 @@ export const TRACE_LABELS: Record<TraceName, string> = {
   dispensePressure: 'Dispense Pressure', dispensePosition: 'Dispense Position',
   fillPressure: 'Fill Pressure', fillPosition: 'Fill Position',
 }
+
+export const TRACE_OPTIONS: { value: TraceName; label: string; column: string; axis: ChartAxis; dash: number[] }[] = [
+  { value: 'dispensePressure', label: 'Dispense Pressure', column: 'Disp. Press.', axis: 'pressure', dash: [] },
+  { value: 'dispensePosition', label: 'Dispense Position', column: 'Disp. Pos.', axis: 'position', dash: [8, 4] },
+  { value: 'fillPressure', label: 'Fill Pressure', column: 'Fill Press.', axis: 'pressure', dash: [2, 3] },
+  { value: 'fillPosition', label: 'Fill Position', column: 'Fill Pos.', axis: 'position', dash: [8, 3, 2, 3] },
+]
 
 export interface Pump {
   id: number

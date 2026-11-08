@@ -6,17 +6,12 @@ import { AddLastMenu, DispensePicker } from './DispensePicker'
 import { ProfileChart, LineSwatch, type ChartLine } from './ProfileChart'
 import { BASE_KEY, initialProfilingState, profileLetter, profilingReducer, sourceDispenseId, type ReferenceSlot } from './profilingState'
 import { traceKey, useReferenceTraces, useSelectedTraces } from './profileQueries'
-import { readingAt, toProfile, type FullTrace, type Pump, type TraceName } from './profiles'
+import { readingAt, toProfile, TRACE_OPTIONS, type FullTrace, type Pump, type TraceName } from './profiles'
 import { formatNumber, formatUnit, type ChartAxis } from './chartAxes'
 import { queryClient } from './queryClient'
 
 // `column` is the shorter name used in the profile table's header.
-const TRACE_OPTIONS: { value: TraceName; label: string; column: string; axis: ChartAxis; dash: number[] }[] = [
-  { value: 'dispensePressure', label: 'Dispense Pressure', column: 'Disp. Press.', axis: 'pressure', dash: [] },
-  { value: 'dispensePosition', label: 'Dispense Position', column: 'Disp. Pos.', axis: 'position', dash: [8, 4] },
-  { value: 'fillPressure', label: 'Fill Pressure', column: 'Fill Press.', axis: 'pressure', dash: [2, 3] },
-  { value: 'fillPosition', label: 'Fill Position', column: 'Fill Pos.', axis: 'position', dash: [8, 3, 2, 3] },
-]
+
 const COLORS = ['#2f5f9e', '#d1603d', '#3f8f5a', '#b33a6b', '#7a5ab8', '#a07a1c', '#2a8c99', '#8c4a2f', '#c23b3b', '#76862a']
 const colorFor = (color: number) => COLORS[color % COLORS.length]
 type ProfileSlot = ReferenceSlot & { letter: string }

@@ -6,17 +6,10 @@ import { DEMO_MODE, getPump, getDispenses} from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
 import { ExportDataPage } from './ExportDataPage'
+import { StatusPage } from './StatusPage'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
-
-const QUICK_ACTIONS = [
-  'Open to Vent',
-  'Open to Dispense',
-  'Close All',
-  'Record Realtime',
-  '(1) Dispense',
-] as const
 
 function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => void }) {
   return (
@@ -26,39 +19,6 @@ function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => voi
         icon={<span>{pump ? `${pump.serial} · ${pump.name}` : 'Search pumps…'}</span>}
         onPick={(choice) => { if (choice.pump) onPick(choice.pump) }} />
     </section>
-  )
-}
-
-function DispensePanel() {
-  return (
-    <section className="panel connect-main">
-      <div className="connect-cell connect-top-left">
-        <h2>Last Dispense Info</h2>
-      </div>
-      <div className="connect-cell connect-top-right">
-        <h2>Quick Actions</h2>
-        {/* Dummy actions; not wired up yet */}
-        <div className="quick-actions">
-          {QUICK_ACTIONS.map((action) => (
-            <button key={action} type="button">
-              {action}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="connect-cell connect-bottom" />
-    </section>
-  )
-}
-
-function StatusPage() {
-  return (
-    <div className="connect-page">
-      <h1>Status</h1>
-      <div className="connect-panels">
-        <DispensePanel />
-      </div>
-    </div>
   )
 }
 

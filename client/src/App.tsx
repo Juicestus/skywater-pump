@@ -7,6 +7,7 @@ import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
 import { ExportDataPage } from './ExportDataPage'
 import { StatusPage } from './StatusPage'
+import { ConfirmPage } from './ConfirmPage'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
@@ -20,10 +21,6 @@ function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => voi
         onPick={(choice) => { if (choice.pump) onPick(choice.pump) }} />
     </section>
   )
-}
-
-function ConfirmPage() {
-  return <h1>Confirm</h1>
 }
 
 const PAGES: Record<Page, (props: { pump?: Pump; onLatestDispense: (pumpId: number, latest: DispenseIdentity | null) => void }) => ReactElement> = {

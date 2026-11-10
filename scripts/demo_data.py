@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+import random
+import time
 
 
 def payload_args(parser):
@@ -76,8 +78,40 @@ def parser():
     alarm.add_argument('--code', type=int)
     alarm.add_argument('--severity', type=int, help='Severity code, 0 through 4')
     alarm.add_argument('--at', help='ISO timestamp with timezone; defaults to server time')
+
+    # for live data test
+    command_help = 'Post a new dispense every --interval seconds until stopped'
+    live = commands.add_parser('live', help = command_help)
+    live.add_argument('--pump-id', type=int, required=True)
+    live.add_argument('--interval', type=float, default=5)
+    live.add_argument('--count', type=int, default=0)   # 0 = forever
+    live.add_argument('--start-cycle', type=int)
+    live.add_argument('--seed', type=int)
+    live.add_argument(
+        '--fail-rate', 
+        type=float, 
+        default=0.1, 
+        help = 'Chance (0-1) that a cycle gets a low match score (default: 0.1)'
+    )
+    live.add_argument(
+        '--recipe', 
+        type=int, 
+        default=7, 
+        help='recipeNumber to send (default: 7)'
+    
+    )
+    live.add_argument('--reference-cycle', type=int, help='referenceCycleNumber to send (default: none)')
+    wave_args(live)
+
     return cli
 
+# for live data test
+LIVE_TRACES = [
+    ('dispense_pressure', 'psi', 1.5,  1.35,  1, 0),
+    ('fill_pressure',     'psi', 0.4,  4.85,  1, 90),
+    ('dispense_position', 'mL',  0.32, 0.35,  1, 180),
+    ('fill_position',     'mL',  0.33, 0.335, 1, 0),
+]
 
 def sine_channels(args):
     if not math.isfinite(args.duration) or args.duration <= 0 or args.sample_ms <= 0:
@@ -102,6 +136,65 @@ def sine_channels(args):
         })
     return channels
 
+# for live data test
+def fake_metrics(rng, fail):
+    METRICS = [
+        ('avgDispensePressurePsi', 2.0, 0.02),
+        ('dispensedMotorVolumeMl', 1.5, 0.005),
+        ('dispenseVolumeMeasuredMl', 1.5, 0.005),
+        ('cycleDurationS', 7.7, 0.05)
+    ]
+
+    SCORES = ['pressureMatchPct', 'flowMatchPct']
+
+    body = {}
+
+    for field in METRICS:
+        body[field[0]] = round(field[1] + rng.gauss(0, field[2]), 4)
+
+    for score in SCORES:
+        body[score] = round(rng.uniform(97, 100), 1)
+
+    if fail:
+        body[rng.choice(SCORES)] = round(rng.uniform(70, 90), 1)
+
+    body['confirmationPct'] = round(min(
+        body['pressureMatchPct'], body['flowMatchPct']
+    ))
+
+    return body
+
+def run_live(args):
+    rng = random.Random(args.seed)
+    args.trace = args.trace or LIVE_TRACES
+    base = args.url.rstrip('/')
+    cycle = args.start_cycle or 1
+
+    sent = 0
+    while not args.count or sent < args.count:
+        fail = rng.random() < args.fail_rate
+        body = {
+            'cycleNumber': cycle,
+            'recipeNumber': args.recipe,
+            'jobInfo': 'Synthetic live data',
+            'sampleIntervalMs': args.sample_ms,
+            'traces': sine_channels(args),
+            **fake_metrics(rng, fail),
+        }
+
+        if args.dry_run:
+            print(json.dumps(body, indent=2))
+            return 0
+
+        result = send('POST', f'{base}/pumps/{args.pump_id}/dispenses', body)
+        print(f"cycle {cycle} -> dispense {result['id']} {'FAIL' if fail else 'ok'}", flush=True)
+        cycle += 1
+        sent += 1
+        args.phase += 15
+        if not args.count or sent < args.count:
+            time.sleep(args.interval)
+
+    return 0
 
 def request_data(args):
     data = args.data
@@ -149,18 +242,29 @@ def request_data(args):
                 body.setdefault('sampleIntervalMs', args.sample_ms)
     return method, args.url.rstrip('/') + path, body
 
+def send(method, url, body=None):
+    data = None if body is None else json.dumps(body, allow_nan=False).encode('utf-8')
+    headers = {} if data is None else {'Content-Type': 'application/json'}
+    request = Request(url, data=data, method=method, headers=headers)
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
 
 def main():
     args = parser().parse_args()
     try:
+        if args.command == 'live':
+            return run_live(args)
         method, url, body = request_data(args)
-        encoded = json.dumps(body, allow_nan=False).encode('utf-8')
+        # encoded = json.dumps(body, allow_nan=False).encode('utf-8')
         if args.dry_run:
             print(json.dumps({'method': method, 'url': url, 'body': body}, indent=2))
             return 0
+        print(json.dumps(send(method, url, body), indent=2))
+        '''
         request = Request(url, data=encoded, method=method, headers={'Content-Type': 'application/json'})
         with urlopen(request, timeout=30) as response:
             print(json.dumps(json.load(response), indent=2))
+        '''
         return 0
     except HTTPError as error:
         print(f'HTTP {error.code}: {error.read().decode("utf-8", errors="replace")}', file=sys.stderr)

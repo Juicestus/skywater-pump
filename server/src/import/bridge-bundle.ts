@@ -40,16 +40,19 @@ export async function readLocalBundle(root: string, dispensePath: string): Promi
   const traceCsv = await read(safeObjectPath(source.trace_object_uri));
   return { pumpJson, dispenseJson, traceCsv };
 }
-export async function readGcsBundle(store: CaptureObjectStore, root: string, dispensePath: string): Promise<BridgeBundle> {
-  if (!root.startsWith('gs://') || !root.endsWith('/') || root.includes('#')) throw new Error('GCS bundle root must end with /');
+export function isCloudObjectUri(uri: string) { return uri.startsWith('gs://') || uri.startsWith('https://'); }
+export async function readCloudBundle(store: CaptureObjectStore, root: string, dispensePath: string): Promise<BridgeBundle> {
+  if (!isCloudObjectUri(root) || !root.endsWith('/') || root.includes('#') || root.includes('?')) throw new Error('Cloud bundle root must end with / without a query or fragment');
   safeObjectPath(dispensePath);
   const dispenseJson = await store.readRaw(root + dispensePath, 1024 * 1024);
   const source = readJson(dispenseJson);
   const pumpJson = await store.readRaw(root + pumpPath(dispensePath, source), 1024 * 1024);
   const uri = source.trace_object_uri;
-  const traceCsv = await store.readRaw(typeof uri === 'string' && uri.startsWith('gs://') ? uri : root + safeObjectPath(uri));
+  const traceCsv = await store.readRaw(typeof uri === 'string' && isCloudObjectUri(uri) ? uri : root + safeObjectPath(uri));
   return { pumpJson, dispenseJson, traceCsv };
 }
+// Retain the existing import for GCP callers.
+export const readGcsBundle = readCloudBundle;
 export async function readArchivedBundle(store: CaptureObjectStore, traceUri: string): Promise<BridgeBundle> {
   const base = traceUri.split('#')[0];
   if (!base.endsWith('/trace.csv')) throw new Error('Expected an archived bundle ending in /trace.csv');

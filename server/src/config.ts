@@ -32,7 +32,7 @@ export function environmentSettings(env: NodeJS.ProcessEnv = process.env) {
   const mode = env.DB_CONNECTION_MODE ?? 'cloudsql';
   if (!['cloudsql', 'direct'].includes(mode)) throw new Error('DB_CONNECTION_MODE must be cloudsql or direct');
   const traceStore = env.TRACE_STORE ?? 'gcs';
-  if (!['gcs', 'local'].includes(traceStore)) throw new Error('TRACE_STORE must be gcs or local');
+  if (!['gcs', 'azure', 'local'].includes(traceStore)) throw new Error('TRACE_STORE must be gcs, azure, or local');
   const project = env.GOOGLE_CLOUD_PROJECT ?? 'skywater-pump';
   let database = env.DB_NAME ?? `skywater_${appEnv}`;
   let connectionString: string | undefined;
@@ -47,6 +47,33 @@ export function environmentSettings(env: NodeJS.ProcessEnv = process.env) {
   // Keep the legacy local development database explicit; tests must always end in _test.
   if (!database.endsWith(`_${appEnv}`) && !(mode === 'direct' && appEnv === 'dev' && database === 'skywater')) {
     throw new Error('Database name must match APP_ENV (ending in _dev, _test, or _prod)');
+  }
+  let azureConnectionString: string | undefined;
+  let azureAccount: string | undefined;
+  const azureContainer = env.AZURE_STORAGE_CONTAINER ?? appEnv;
+  const azurePrefix = env.AZURE_STORAGE_PREFIX ?? '';
+  if (traceStore === 'azure') {
+    if (mode !== 'direct') throw new Error('Azure storage requires DB_CONNECTION_MODE=direct');
+    const url = new URL(connectionString!);
+    if (url.searchParams.get('sslmode') !== 'verify-full' || [...url.searchParams].length !== 1) {
+      throw new Error('Azure DATABASE_URL requires sslmode=verify-full without TLS overrides');
+    }
+    if (azureContainer !== appEnv) throw new Error('AZURE_STORAGE_CONTAINER must match APP_ENV');
+    if (azurePrefix) {
+      if (appEnv !== 'test' || !azurePrefix.endsWith('/')) throw new Error('Only test permits an AZURE_STORAGE_PREFIX ending in /');
+      safeObjectPath(azurePrefix.slice(0, -1));
+    }
+    azureConnectionString = required(env, 'AZURE_STORAGE_CONNECTION_STRING');
+    const fields = Object.fromEntries(azureConnectionString.split(';').filter(Boolean).map((part) => {
+      const split = part.indexOf('=');
+      return [part.slice(0, split), part.slice(split + 1)];
+    }));
+    azureAccount = fields.AccountName;
+    if (fields.DefaultEndpointsProtocol !== 'https' || fields.EndpointSuffix !== 'core.windows.net'
+      || !/^[a-z0-9]{3,24}$/.test(azureAccount ?? '') || !fields.AccountKey
+      || Object.keys(fields).some((key) => !['DefaultEndpointsProtocol', 'AccountName', 'AccountKey', 'EndpointSuffix'].includes(key))) {
+      throw new Error('Configure an HTTPS Azure Storage account-key connection string for core.windows.net');
+    }
   }
   const prefix = env.GCS_PREFIX ?? `${appEnv}/`;
   if (!prefix.endsWith('/') || !(prefix === `${appEnv}/` || (appEnv === 'test' && prefix.startsWith('test/')))) {
@@ -72,6 +99,7 @@ export function environmentSettings(env: NodeJS.ProcessEnv = process.env) {
   if (mode === 'cloudsql' && (!/^[^:]+:[^:]+:[^:]+$/.test(instance) || !instance.startsWith(`${project}:`))) throw new Error('Invalid INSTANCE_CONNECTION_NAME for project');
   return {
     appEnv, mode, traceStore, project, database, connectionString, bucket, prefix, keyFilename, serviceAccount, instance,
+    azureConnectionString, azureAccount, azureContainer, azurePrefix,
     user: mode === 'cloudsql' ? required(env, 'DB_USER') : undefined,
     password: mode === 'cloudsql' ? required(env, 'DB_PASSWORD') : undefined,
     localDirectory: resolve(serverDirectory, env.TRACE_OBJECT_DIR ?? 'data/trace-objects'),
@@ -84,7 +112,8 @@ export function assertTarget(config: Environment, purpose: 'migrate' | 'import' 
   if (purpose === 'test' && (config.appEnv !== 'test' || !config.database.endsWith('_test'))) throw new Error('Tests require an explicit APP_ENV=test database');
   if ((purpose === 'import' || purpose === 'test') && config.appEnv === 'prod') throw new Error('Development import/test commands cannot target production');
   console.log(JSON.stringify({ purpose, environment: config.appEnv, database: config.database, mode: config.mode,
-    store: config.traceStore, ...(config.traceStore === 'gcs' ? { bucket: config.bucket, prefix: config.prefix } : {}) }));
+    store: config.traceStore, ...(config.traceStore === 'gcs' ? { bucket: config.bucket, prefix: config.prefix } : {}),
+    ...(config.traceStore === 'azure' ? { account: config.azureAccount, container: config.azureContainer, prefix: config.azurePrefix } : {}) }));
 }
 
 export function databaseSettings() {

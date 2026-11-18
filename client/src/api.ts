@@ -5,7 +5,10 @@ export type { ReferenceInput, ReferenceProfile, ReferenceVersion } from '../../s
 
 // Same-origin by default; set VITE_API_URL to call a server elsewhere.
 const API_URL = import.meta.env?.VITE_API_URL ?? '/api'
-export const DEMO_MODE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1'
+// ?demo=1 is the general demo data; ?demo=2 is the user-study dataset (see docs/user-evaluation).
+const demoParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('demo') : null
+export const DEMO_SET: '1' | '2' | null = demoParam === '1' || demoParam === '2' ? demoParam : null
+export const DEMO_MODE = DEMO_SET !== null
 
 // Exact decimals arrive as strings so nothing is rounded on the way.
 export type Decimal = string
@@ -137,7 +140,8 @@ async function get<T>(path: string, query: Query = {}, signal?: AbortSignal): Pr
     return espressoGet(path, query) as T
   }
   if (DEMO_MODE) {
-    const { mockGet } = await import('./mockApi')
+    // Separate literal imports so Vite keeps each dataset in its own chunk.
+    const { mockGet } = DEMO_SET === '2' ? await import('./studyMockApi') : await import('./mockApi')
     signal?.throwIfAborted()
     return mockGet(path, query) as T
   }

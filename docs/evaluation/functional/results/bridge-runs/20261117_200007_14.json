@@ -1,0 +1,41 @@
+{
+    "run_time": "20261117_200007_14",
+    "pumps": [
+        {
+            "label": "SIM-P3 (2:127.0.0.1:47013:COM8)",
+            "address": "2:127.0.0.1:47013:COM8",
+            "serial": "SIM-P3",
+            "cycles": [
+                {
+                    "cycle": 8999,
+                    "state": "already collected",
+                    "cycles_behind": 0,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                },
+                {
+                    "cycle": 8998,
+                    "state": "already collected",
+                    "cycles_behind": 1,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                },
+                {
+                    "cycle": 8997,
+                    "state": "OK, no header",
+                    "cycles_behind": 2,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                }
+            ],
+            "problems": [],
+            "error": null
+        }
+    ]
+}

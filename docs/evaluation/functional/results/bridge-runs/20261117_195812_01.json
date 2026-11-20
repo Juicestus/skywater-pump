@@ -1,0 +1,113 @@
+{
+    "run_time": "20261117_195812_01",
+    "pumps": [
+        {
+            "label": "SIM-P1 (2:127.0.0.1:47011:COM8)",
+            "address": "2:127.0.0.1:47011:COM8",
+            "serial": "SIM-P1",
+            "cycles": [
+                {
+                    "cycle": 5001,
+                    "state": "OK",
+                    "cycles_behind": 0,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                },
+                {
+                    "cycle": 5000,
+                    "state": "already collected",
+                    "cycles_behind": 1,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                },
+                {
+                    "cycle": 4999,
+                    "state": "already collected",
+                    "cycles_behind": 2,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                }
+            ],
+            "problems": [],
+            "error": null
+        },
+        {
+            "label": "SIM-P2 (2:127.0.0.1:47012:COM8)",
+            "address": "2:127.0.0.1:47012:COM8",
+            "serial": "SIM-P2",
+            "cycles": [
+                {
+                    "cycle": 5001,
+                    "state": "OK",
+                    "cycles_behind": 0,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                },
+                {
+                    "cycle": 5000,
+                    "state": "already collected",
+                    "cycles_behind": 1,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                },
+                {
+                    "cycle": 4999,
+                    "state": "already collected",
+                    "cycles_behind": 2,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                }
+            ],
+            "problems": [],
+            "error": null
+        },
+        {
+            "label": "SIM-P3 (2:127.0.0.1:47013:COM8)",
+            "address": "2:127.0.0.1:47013:COM8",
+            "serial": "SIM-P3",
+            "cycles": [
+                {
+                    "cycle": 9001,
+                    "state": "OK",
+                    "cycles_behind": 0,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                },
+                {
+                    "cycle": 9000,
+                    "state": "already collected",
+                    "cycles_behind": 1,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                },
+                {
+                    "cycle": 8999,
+                    "state": "already collected",
+                    "cycles_behind": 2,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                }
+            ],
+            "problems": [],
+            "error": null
+        }
+    ]
+}

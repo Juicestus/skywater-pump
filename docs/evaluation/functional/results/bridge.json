@@ -1,0 +1,929 @@
+{
+ "checks": [
+  {
+   "id": "B1-SIM-P1",
+   "fc": "FC4",
+   "condition": "initial collection (3 held cycles, collected newest first)",
+   "expected": [
+    4998,
+    4999,
+    5000
+   ],
+   "observed": [
+    4998,
+    4999,
+    5000
+   ],
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "B1-SIM-P2",
+   "fc": "FC4",
+   "condition": "initial collection (3 held cycles, collected newest first)",
+   "expected": [
+    4998,
+    4999,
+    5000
+   ],
+   "observed": [
+    4998,
+    4999,
+    5000
+   ],
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "B1-SIM-P3",
+   "fc": "FC4",
+   "condition": "initial collection (3 held cycles, collected newest first)",
+   "expected": [
+    8998,
+    8999,
+    9000
+   ],
+   "observed": [
+    8998,
+    8999,
+    9000
+   ],
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "B2-SIM-P1",
+   "fc": "FC4",
+   "condition": "next cycle collected, held cycles not re-pulled",
+   "expected": 4,
+   "observed": 4,
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "B2-SIM-P2",
+   "fc": "FC4",
+   "condition": "next cycle collected, held cycles not re-pulled",
+   "expected": 4,
+   "observed": 4,
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "B2-SIM-P3",
+   "fc": "FC4",
+   "condition": "next cycle collected, held cycles not re-pulled",
+   "expected": 4,
+   "observed": 4,
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "D1",
+   "fc": "FC4",
+   "condition": "duplicate records offered again (bridge memory intact)",
+   "expected": "skipped, rows unchanged",
+   "observed": "skipped=True, rows unchanged=True",
+   "handled": true,
+   "flagged": "bridge console/run.json: 'already collected'",
+   "note": null
+  },
+  {
+   "id": "D2",
+   "fc": "FC4",
+   "condition": "identical duplicates re-sent after bridge memory loss",
+   "expected": "one row per cycle, same values",
+   "observed": "row counts [4, 4, 4]; identity/time unchanged=True; 3 dispenses lost recipe/confirmation/volume/ready-pressure fields (set to NULL): {'SIM-P1': [5000], 'SIM-P2': [5000], 'SIM-P3': [9000]}",
+   "handled": false,
+   "flagged": "none: upsert overwrites with the poorer copy",
+   "note": null
+  },
+  {
+   "id": "O1a",
+   "fc": "FC4",
+   "condition": "NCS outage reported and logged with time and source",
+   "expected": "error in run.json with address",
+   "observed": "error='ConnectError: could not connect to 127.0.0.1:47011: [Errno 61] Connection refused'; run.json time=20261117_195910_04; address=2:127.0.0.1:47011:COM8",
+   "handled": true,
+   "flagged": "bridge run.json + console only; nothing reaches the portal",
+   "note": null
+  },
+  {
+   "id": "O1b",
+   "fc": "FC4",
+   "condition": "buffered dispenses backfilled after short outage (2 missed <= 3 held)",
+   "expected": [
+    5002,
+    5003
+   ],
+   "observed": [
+    5002,
+    5003
+   ],
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "O2a",
+   "fc": "FC4",
+   "condition": "buffered dispenses backfilled after long outage",
+   "expected": 3,
+   "observed": 3,
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "O2b",
+   "fc": "FC4",
+   "condition": "unrecoverable gap (3 cycles overwritten on the pump during outage) flagged",
+   "expected": "gap [5002, 5003, 5004] reported",
+   "observed": "missing cycles mentioned anywhere: False; cycles_behind of oldest recovered=[2]",
+   "handled": false,
+   "flagged": "not flagged by bridge or portal",
+   "note": "the 3 cycles were never buffered, so D5 is not violated, but the gap is invisible (T5/D1)"
+  },
+  {
+   "id": "M1",
+   "fc": "FC4",
+   "condition": "single-bit corrupted reply on the bus",
+   "expected": "rejected by CRC and re-requested or repaired",
+   "observed": "retries=1, reconstructed=False, blank_traces=[] (samples verified against ground truth below)",
+   "handled": true,
+   "flagged": "dispense.retries / reconstructed (DB and API; not shown in UI)",
+   "note": null
+  },
+  {
+   "id": "M2",
+   "fc": "FC4",
+   "condition": "malformed trace (2-bit damage, unrepairable)",
+   "expected": "trace left blank and flagged, not invented",
+   "observed": "blank_traces=[1], problems=['trace 1: 0 of 603 words']",
+   "handled": true,
+   "flagged": "dispense.blank_traces / problems (DB; API exposes blankTraces; not shown in UI)",
+   "note": null
+  },
+  {
+   "id": "M3",
+   "fc": "FC4",
+   "condition": "damaged cycle re-pulled once the bus is clean",
+   "expected": "clean copy replaces blank copy",
+   "observed": "blank_traces=[]",
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "M4",
+   "fc": "FC4",
+   "condition": "pump refuses DISPENSE_INFO (header fields missing)",
+   "expected": "header_available false, problem noted",
+   "observed": "header_available=False, problems=[\"DISPENSE_INFO not read: ['DISPENSE_INFO: DISPENSE_INFO answered with pump return code 32']\"]",
+   "handled": true,
+   "flagged": "dispense.header_available / problems; UI shows '-' for missing fields",
+   "note": null
+  },
+  {
+   "id": "W1a",
+   "fc": "FC4",
+   "condition": "database outage during collection reported and logged",
+   "expected": "WriteError in run.json",
+   "observed": "error='WriteError: PostgresDBWriter: InterfaceError: connection is closed' after 8s; row present=False",
+   "handled": true,
+   "flagged": "bridge run.json + console",
+   "note": null
+  },
+  {
+   "id": "W1b",
+   "fc": "FC4",
+   "condition": "dispense held back during database outage written after recovery",
+   "expected": true,
+   "observed": true,
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "R1a",
+   "fc": "FC4",
+   "condition": "older capture replayed after newer data (out-of-order arrival)",
+   "expected": "dispense rows unchanged",
+   "observed": "rows unchanged=True",
+   "handled": true,
+   "flagged": null,
+   "note": null
+  },
+  {
+   "id": "R1b",
+   "fc": "FC4",
+   "condition": "older pump metadata replayed after newer",
+   "expected": "newer pump row kept",
+   "observed": "pump.read_at 2026-11-17 19:59:42-06:00 -> 2026-11-17 19:58:00-06:00",
+   "handled": false,
+   "flagged": "none: direct writer upserts unconditionally",
+   "note": null
+  },
+  {
+   "id": "R2a",
+   "fc": "FC4",
+   "condition": "cycle counter reset with bridge memory intact",
+   "expected": "3 new dispenses stored or flagged",
+   "observed": "states=[(8999, 'already collected'), (8998, 'already collected'), (8997, 'OK, no header')]; rows changed=[]",
+   "handled": false,
+   "flagged": "none: new dispenses reported as 'already collected' and dropped",
+   "note": null
+  },
+  {
+   "id": "R2b",
+   "fc": "FC4",
+   "condition": "cycle counter reset after bridge memory loss",
+   "expected": "old dispenses preserved, new ones stored or rejected",
+   "observed": "2 stored dispenses overwritten in place (cycles [8998, 8999])",
+   "handled": false,
+   "flagged": "none: ON CONFLICT DO UPDATE replaces the history row",
+   "note": null
+  }
+ ],
+ "runs": [
+  {
+   "label": "initial collection",
+   "run_time": "20261117_195737_00",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195737_00/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5000,
+       "OK"
+      ],
+      [
+       4999,
+       "OK, no header"
+      ],
+      [
+       4998,
+       "OK, no header"
+      ]
+     ]
+    },
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5000,
+       "OK"
+      ],
+      [
+       4999,
+       "OK, no header"
+      ],
+      [
+       4998,
+       "OK, no header"
+      ]
+     ]
+    },
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9000,
+       "OK"
+      ],
+      [
+       8999,
+       "OK, no header"
+      ],
+      [
+       8998,
+       "OK, no header"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "advance 1",
+   "run_time": "20261117_195812_01",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195812_01/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "OK"
+      ],
+      [
+       5000,
+       "already collected"
+      ],
+      [
+       4999,
+       "already collected"
+      ]
+     ]
+    },
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "OK"
+      ],
+      [
+       5000,
+       "already collected"
+      ],
+      [
+       4999,
+       "already collected"
+      ]
+     ]
+    },
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9001,
+       "OK"
+      ],
+      [
+       9000,
+       "already collected"
+      ],
+      [
+       8999,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "duplicate, unchanged pumps",
+   "run_time": "20261117_195829_02",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195829_02/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "already collected"
+      ],
+      [
+       5000,
+       "already collected"
+      ],
+      [
+       4999,
+       "already collected"
+      ]
+     ]
+    },
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "already collected"
+      ],
+      [
+       5000,
+       "already collected"
+      ],
+      [
+       4999,
+       "already collected"
+      ]
+     ]
+    },
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9001,
+       "already collected"
+      ],
+      [
+       9000,
+       "already collected"
+      ],
+      [
+       8999,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "duplicate, bridge memory lost",
+   "run_time": "20261117_195835_03",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195835_03/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "OK"
+      ],
+      [
+       5000,
+       "OK, no header"
+      ],
+      [
+       4999,
+       "OK, no header"
+      ]
+     ]
+    },
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5001,
+       "OK"
+      ],
+      [
+       5000,
+       "OK, no header"
+      ],
+      [
+       4999,
+       "OK, no header"
+      ]
+     ]
+    },
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9001,
+       "OK"
+      ],
+      [
+       9000,
+       "OK, no header"
+      ],
+      [
+       8999,
+       "OK, no header"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P1 NCS outage",
+   "run_time": "20261117_195910_04",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195910_04/run.json",
+   "pumps": {
+    "2:127.0.0.1:47011:COM8": {
+     "error": "ConnectError: could not connect to 127.0.0.1:47011: [Errno 61] Connection refused",
+     "cycles": []
+    }
+   }
+  },
+  {
+   "label": "P1 reconnected",
+   "run_time": "20261117_195910_05",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195910_05/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5003,
+       "OK"
+      ],
+      [
+       5002,
+       "OK, no header"
+      ],
+      [
+       5001,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P2 long outage",
+   "run_time": "20261117_195919_06",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195919_06/run.json",
+   "pumps": {
+    "2:127.0.0.1:47012:COM8": {
+     "error": "ConnectError: could not connect to 127.0.0.1:47012: [Errno 61] Connection refused",
+     "cycles": []
+    }
+   }
+  },
+  {
+   "label": "P2 reconnected",
+   "run_time": "20261117_195919_07",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195919_07/run.json",
+   "pumps": {
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5007,
+       "OK"
+      ],
+      [
+       5006,
+       "OK, no header"
+      ],
+      [
+       5005,
+       "OK, no header"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P3 single bit flip",
+   "run_time": "20261117_195931_08",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195931_08/run.json",
+   "pumps": {
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9002,
+       "OK"
+      ],
+      [
+       9001,
+       "already collected"
+      ],
+      [
+       9000,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P3 damaged trace",
+   "run_time": "20261117_195936_09",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195936_09/run.json",
+   "pumps": {
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9003,
+       "BLANK traces [1]"
+      ],
+      [
+       9002,
+       "already collected"
+      ],
+      [
+       9001,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P3 bus clean again",
+   "run_time": "20261117_195942_10",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195942_10/run.json",
+   "pumps": {
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       9003,
+       "OK"
+      ],
+      [
+       9002,
+       "already collected"
+      ],
+      [
+       9001,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P1 header refused",
+   "run_time": "20261117_195948_11",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195948_11/run.json",
+   "pumps": {
+    "SIM-P1": {
+     "error": null,
+     "cycles": [
+      [
+       5004,
+       "OK, no header"
+      ],
+      [
+       5003,
+       "already collected"
+      ],
+      [
+       5002,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P2 database outage",
+   "run_time": "20261117_195952_12",
+   "run_json": "<scratch>/bridge-out/runs/20261117_195952_12/run.json",
+   "pumps": {
+    "SIM-P2": {
+     "error": "WriteError: PostgresDBWriter: InterfaceError: connection is closed",
+     "cycles": []
+    }
+   }
+  },
+  {
+   "label": "P2 database back",
+   "run_time": "20261117_200000_13",
+   "run_json": "<scratch>/bridge-out/runs/20261117_200000_13/run.json",
+   "pumps": {
+    "SIM-P2": {
+     "error": null,
+     "cycles": [
+      [
+       5008,
+       "OK"
+      ],
+      [
+       5007,
+       "already collected"
+      ],
+      [
+       5006,
+       "already collected"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P3 counter reset, bridge memory intact",
+   "run_time": "20261117_200007_14",
+   "run_json": "<scratch>/bridge-out/runs/20261117_200007_14/run.json",
+   "pumps": {
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       8999,
+       "already collected"
+      ],
+      [
+       8998,
+       "already collected"
+      ],
+      [
+       8997,
+       "OK, no header"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "label": "P3 counter reset, bridge memory lost",
+   "run_time": "20261117_200012_15",
+   "run_json": "<scratch>/bridge-out/runs/20261117_200012_15/run.json",
+   "pumps": {
+    "SIM-P3": {
+     "error": null,
+     "cycles": [
+      [
+       8999,
+       "OK"
+      ],
+      [
+       8998,
+       "OK, no header"
+      ],
+      [
+       8997,
+       "OK, no header"
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "truth": [
+  {
+   "serial": "SIM-P1",
+   "cycle": 4998,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 4999,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 5000,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 5001,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 5002,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 5003,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P1",
+   "cycle": 5004,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 4998,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 4999,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5000,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5001,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5005,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5006,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5007,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P2",
+   "cycle": 5008,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 8997,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 8998,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 8999,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 9000,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 9001,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 9002,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  },
+  {
+   "serial": "SIM-P3",
+   "cycle": 9003,
+   "compared": 21440,
+   "mismatched": 0,
+   "rows": 2144,
+   "expected_rows": 2144
+  }
+ ],
+ "pumps": {
+  "SIM-P1": {
+   "offset": 0,
+   "first_cycle": 5000
+  },
+  "SIM-P2": {
+   "offset": 37,
+   "first_cycle": 5000
+  },
+  "SIM-P3": {
+   "offset": -125,
+   "first_cycle": 9000
+  }
+ }
+}

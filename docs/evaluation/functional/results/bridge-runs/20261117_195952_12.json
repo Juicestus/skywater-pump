@@ -1,0 +1,13 @@
+{
+    "run_time": "20261117_195952_12",
+    "pumps": [
+        {
+            "label": "SIM-P2 (2:127.0.0.1:47012:COM8)",
+            "address": "2:127.0.0.1:47012:COM8",
+            "serial": "SIM-P2",
+            "cycles": [],
+            "problems": [],
+            "error": "WriteError: PostgresDBWriter: InterfaceError: connection is closed"
+        }
+    ]
+}

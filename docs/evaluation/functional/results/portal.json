@@ -1,0 +1,372 @@
+{
+ "fc1": {
+  "points": 658270,
+  "pointMismatch": 0,
+  "offsetMismatch": 0,
+  "gridMismatch": 0,
+  "unitMismatch": 0,
+  "fields": 572,
+  "fieldMismatch": 0,
+  "dispenses": 926,
+  "bySource": {
+   "bridge (simulated pumps, direct writer)": {
+    "dispenses": 22,
+    "points": 471680,
+    "pointMismatch": 0,
+    "fields": 484,
+    "fieldMismatch": 0
+   },
+   "replayed sponsor/bridge captures (ingest path)": {
+    "dispenses": 4,
+    "points": 85790,
+    "pointMismatch": 0,
+    "fields": 88,
+    "fieldMismatch": 0
+   },
+   "synthetic (API write path)": {
+    "dispenses": 900,
+    "points": 100800,
+    "pointMismatch": 0,
+    "fields": 0,
+    "fieldMismatch": 0
+   }
+  },
+  "mismatches": [],
+  "traceable": 26,
+  "traceableOf": 26,
+  "coupled": {
+   "commonCycles": 4,
+   "absoluteOffsetSeconds": [
+    37
+   ],
+   "relativeAxisPointsCompared": 8576,
+   "relativeAxisPointsEqual": 8576,
+   "apiPumpClockOffsetSec": "36.29004096984863"
+  }
+ },
+ "fc2": {
+  "listings": 29,
+  "listingFailures": 0,
+  "windows": 137,
+  "windowFailures": 0,
+  "prefault": 120,
+  "prefaultFailures": 0,
+  "prefaultDispenses": 310,
+  "prefaultTraceFetches": 22,
+  "prefaultTraceFailures": 0,
+  "alarmsStored": 60,
+  "alarmsRetrieved": 60,
+  "boundary": [
+   {
+    "case": "from is inclusive",
+    "ok": true
+   },
+   {
+    "case": "to is exclusive",
+    "ok": true
+   }
+  ],
+  "failures": [],
+  "alarmDateRangeQuery": {
+   "status": 400,
+   "message": "Unknown query parameter: from"
+  },
+  "reversedRange": 400,
+  "ties": 81
+ },
+ "fc3": {
+  "injectedAlarms": 60,
+  "alarmsStoredAndRetrievableByApi": 60,
+  "mockPumpAlarmsHeld": 6,
+  "mockPumpAlarmsCollectedByBridge": 0,
+  "injectedDeviations": 54,
+  "alertEndpoints": {
+   "/alerts": 404,
+   "/alarms": 404,
+   "/events": 404,
+   "/pumps/:id/alerts": 404,
+   "/pumps/:id/events": 404,
+   "/pumps/:id/limits": 404
+  },
+  "configureRange": {
+   "status": 400,
+   "message": "Unknown or managed field: pressureMatchMinPct"
+  }
+ },
+ "fc4": [
+  {
+   "id": "P1",
+   "fc": "FC4",
+   "condition": "identical capture imported twice (ingest path)",
+   "expected": "status 'duplicate', no new row",
+   "observed": "status=duplicate, rows 926->926",
+   "handled": true,
+   "flagged": "import result reports duplicate"
+  },
+  {
+   "id": "P2",
+   "fc": "FC4",
+   "condition": "conflicting capture for an existing pump/cycle (ingest path)",
+   "expected": "rejected, original kept, candidate archived",
+   "observed": "CaptureConflict: Capture conflicts with dispense 1850; archived candidate b32f1ff32346c1f2393911a5c7edca5d71dbb0a639f1bc; original unchanged=true",
+   "handled": true,
+   "flagged": "import error names the conflicting dispense and archive hash"
+  },
+  {
+   "id": "P3",
+   "fc": "FC4",
+   "condition": "captures imported out of order (74645, 74643, 74644)",
+   "expected": "latest view shows 74645",
+   "observed": "latest cycle=74645",
+   "handled": true,
+   "flagged": "n/a (ordering by trigger time)"
+  },
+  {
+   "id": "P4",
+   "fc": "FC4",
+   "condition": "older dispense arrives after newer ones (API write path)",
+   "expected": "latest view unchanged",
+   "observed": "latest before=1911, after=1911",
+   "handled": true,
+   "flagged": "n/a"
+  },
+  {
+   "id": "P5-1",
+   "fc": "FC4",
+   "condition": "malformed write: unparseable timestamp",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"triggeredAt must be an ISO timestamp with a timezone\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-2",
+   "fc": "FC4",
+   "condition": "malformed write: timestamp without time zone",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"triggeredAt must be an ISO timestamp with a timezone\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-3",
+   "fc": "FC4",
+   "condition": "malformed write: NaN measurement",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"confirmationPct must be a finite decimal\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-4",
+   "fc": "FC4",
+   "condition": "malformed write: negative sample count",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"sampleCount must be non-negative\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-5",
+   "fc": "FC4",
+   "condition": "malformed write: unknown field",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"Unknown or managed field: pressure\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-6",
+   "fc": "FC4",
+   "condition": "malformed write: truncated JSON body",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"Invalid JSON body\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-7",
+   "fc": "FC4",
+   "condition": "malformed write: duplicate pump/cycle",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 409 \"Record already exists\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-8",
+   "fc": "FC4",
+   "condition": "malformed write: trace offsets/values length mismatch",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"Offsets must match sample count\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-9",
+   "fc": "FC4",
+   "condition": "malformed write: non-numeric trace value",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"Expected a finite decimal string\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-10",
+   "fc": "FC4",
+   "condition": "malformed write: decreasing explicit offsets",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"Sample offsets must be strictly increasing\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-11",
+   "fc": "FC4",
+   "condition": "malformed write: alarm severity out of range",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"A field value does not fit the database schema\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-12",
+   "fc": "FC4",
+   "condition": "malformed write: record for unknown pump",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 404 \"Referenced pump or dispense not found\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-13",
+   "fc": "FC4",
+   "condition": "malformed write: phase index beyond sample count",
+   "expected": "rejected with 4xx, nothing stored",
+   "observed": "HTTP 400 \"A field value does not fit the database schema\"",
+   "handled": true,
+   "flagged": "HTTP error to the writer; not logged by the server"
+  },
+  {
+   "id": "P5-stored",
+   "fc": "FC4",
+   "condition": "malformed writes leave no partial records",
+   "expected": "row count unchanged",
+   "observed": "rows 1155->1155",
+   "handled": true,
+   "flagged": "n/a"
+  },
+  {
+   "id": "P6-1",
+   "fc": "FC4",
+   "condition": "stored trace CSV: truncated file (last 300 samples missing)",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-2",
+   "fc": "FC4",
+   "condition": "stored trace CSV: non-numeric value in a sample",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-3",
+   "fc": "FC4",
+   "condition": "stored trace CSV: row with a missing column",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-4",
+   "fc": "FC4",
+   "condition": "stored trace CSV: time column out of step with the sample interval",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-5",
+   "fc": "FC4",
+   "condition": "stored trace CSV: unknown channel in header",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-6",
+   "fc": "FC4",
+   "condition": "stored trace CSV: empty file",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P6-7",
+   "fc": "FC4",
+   "condition": "stored trace CSV: file missing",
+   "expected": "trace flagged unavailable, no values shown",
+   "observed": "HTTP 503 \"Trace CSV is unavailable or does not match dispense metadata\" traceStatus=pending; dispense still listed=true; server log lines=0",
+   "handled": true,
+   "flagged": "API 503 + UI \"Could not load trace\"; no server-side log entry"
+  },
+  {
+   "id": "P7",
+   "fc": "FC4",
+   "condition": "pump silent for 5 days and reported offline",
+   "expected": "pump flagged stale/offline",
+   "observed": "staleness fields in API listing: []; offline status stored but not read by the client",
+   "handled": false,
+   "flagged": "none (UI shows the last dispense date only)"
+  }
+ ],
+ "d6": [
+  {
+   "name": "test run pointed at a _prod database",
+   "refused": true,
+   "reason": "Database name must match APP_ENV (ending in _dev, _test, or _prod)"
+  },
+  {
+   "name": "test run with the prod/ object prefix",
+   "refused": true,
+   "reason": "GCS_PREFIX must match APP_ENV; only test permits a run subdirectory"
+  },
+  {
+   "name": "test harness against APP_ENV=prod",
+   "refused": true,
+   "reason": "Tests require an explicit APP_ENV=test database"
+  },
+  {
+   "name": "import into APP_ENV=prod",
+   "refused": true,
+   "reason": "Development import/test commands cannot target production"
+  }
+ ],
+ "notes": [],
+ "integrity": {
+  "directWriterAlteredValue": {
+   "status": 200,
+   "served": "2.8899999999999997",
+   "original": "1.39"
+  },
+  "ingestAlteredValue": {
+   "status": 503,
+   "message": "Trace CSV is unavailable or does not match dispense metadata"
+  }
+ },
+ "stale": {
+  "pumpId": 58,
+  "latestDispenseAt": "2026-11-13T02:05:18.028Z",
+  "stalenessFieldsInPumpListing": []
+ },
+ "serverErrorsLogged": 0
+}

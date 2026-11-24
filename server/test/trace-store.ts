@@ -8,7 +8,7 @@ import { createTraceObjectStore, LocalCaptureObjectStore } from '../src/storage/
 
 export async function testTraceStore(t: TestContext) {
   const config = environmentSettings();
-  if (config.traceStore === 'gcs') return createTraceObjectStore(config);
+  if (config.traceStore === 'gcs' || config.traceStore === 'azure') return createTraceObjectStore(config);
   const directory = await mkdtemp(join(tmpdir(), 'skywater-traces-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return new LocalCaptureObjectStore(directory);

@@ -70,8 +70,10 @@ export class LocalTraceObjectStore implements TraceObjectStore {
       // Publish atomically without overwriting an existing immutable object.
       try { await link(temporary, destination); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
-      const directory = await open(dirname(destination), 'r');
-      try { await directory.sync(); } finally { await directory.close(); }
+      if (process.platform !== 'win32') {
+        const directory = await open(dirname(destination), 'r');
+        try { await directory.sync(); } finally { await directory.close(); }
+      }
       const saved = await readFile(destination);
       if (saved.length !== bytes.length || digest(saved) !== sha256) throw new Error('Trace object integrity check failed');
       return reference;

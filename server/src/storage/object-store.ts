@@ -2,6 +2,7 @@ import { Storage } from '@google-cloud/storage';
 import { readFile, mkdir, open, link, unlink, realpath } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { AzureObjectBackend, azureContainerClient } from './azure-backend.js';
 import { environmentSettings, safeObjectPath, type Environment } from '../config.js';
 import { digest, encodeTrace, validateReference, validateTraceDocument, type TraceDocument, type TraceObjectReference, type TraceObjectStore } from './trace-objects.js';
 
@@ -95,6 +96,12 @@ export class GcsTraceObjectStore extends ImmutableObjectStore {
   }
 }
 
+export class AzureTraceObjectStore extends ImmutableObjectStore {
+  constructor(config: Environment, container = azureContainerClient(config)) {
+    super(new AzureObjectBackend(container, config.azurePrefix), `${container.url}/${config.azurePrefix}`);
+  }
+}
+
 class LocalObjectBackend implements ObjectBackend {
   constructor(readonly directory: string) {}
   private path(key: string) { return join(this.directory, safeObjectPath(key)); }
@@ -109,8 +116,11 @@ class LocalObjectBackend implements ObjectBackend {
       const file = await open(temporary, 'wx', 0o600);
       try { await file.writeFile(bytes); await file.sync(); } finally { await file.close(); }
       try { await link(temporary, path); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
-      const dir = await open(dirname(path), 'r');
-      try { await dir.sync(); } finally { await dir.close(); }
+      // Windows cannot open directories for fsync. The file itself is synced above.
+      if (process.platform !== 'win32') {
+        const dir = await open(dirname(path), 'r');
+        try { await dir.sync(); } finally { await dir.close(); }
+      }
     } finally { await unlink(temporary).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; }); }
   }
   async read(key: string, maximum: number) {
@@ -129,5 +139,6 @@ export class LocalCaptureObjectStore extends ImmutableObjectStore {
   constructor(directory: string) { super(new LocalObjectBackend(resolve(directory)), 'local:///'); }
 }
 export function createTraceObjectStore(config = environmentSettings()): CaptureObjectStore {
+  if (config.traceStore === 'azure') return new AzureTraceObjectStore(config);
   return config.traceStore === 'gcs' ? new GcsTraceObjectStore(config) : new LocalCaptureObjectStore(config.localDirectory);
 }

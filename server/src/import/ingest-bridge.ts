@@ -7,7 +7,7 @@ import { digest, encodeTrace } from '../storage/trace-objects.js';
 import { createTraceObjectStore, type CaptureObjectStore } from '../storage/object-store.js';
 import { parseBridgeMetadata } from './bridge-metadata.js';
 import { parseBridgeCsv } from './bridge-csv.js';
-import { readArchivedBundle, readJson, type BridgeBundle } from './bridge-bundle.js';
+import { isCloudObjectUri, readArchivedBundle, readJson, type BridgeBundle } from './bridge-bundle.js';
 import { safeObjectPath } from '../config.js';
 
 export class CaptureConflict extends Error {}
@@ -23,7 +23,7 @@ export async function ingestBridge(db: Database, bundle: BridgeBundle, store: Ca
   const metadata = parseBridgeMetadata(readJson(bundle.pumpJson), readJson(bundle.dispenseJson));
   const originalUri = metadata.dispense.traceObjectUri;
   if (typeof originalUri !== 'string' || !originalUri) throw new Error('trace_object_uri is required');
-  if (originalUri.startsWith('gs://')) {
+  if (isCloudObjectUri(originalUri)) {
     const uri = new URL(originalUri);
     safeObjectPath(uri.pathname.slice(1));
     if (uri.search || uri.username || uri.password) throw new Error('Invalid bridge source URI');

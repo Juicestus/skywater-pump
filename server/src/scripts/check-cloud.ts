@@ -4,8 +4,12 @@ import { GoogleAuth } from 'google-auth-library';
 import { assertTarget, environmentSettings } from '../config.js';
 import { createDatabase } from '../db/client.js';
 import { createTraceObjectStore } from '../storage/object-store.js';
+import { checkAzure } from './check-azure.js';
 
 const config = environmentSettings(); assertTarget(config, 'check');
+if (config.traceStore === 'azure') {
+  await checkAzure(config);
+} else {
 if (config.mode !== 'cloudsql' || config.traceStore !== 'gcs') throw new Error('Cloud checks require cloudsql and gcs');
 const connection = await createDatabase(config);
 try {
@@ -43,3 +47,4 @@ try {
   const { data } = await auth.request<{ softDeletePolicy?: unknown; versioning?: unknown; iamConfiguration?: unknown }>({ url: `https://storage.googleapis.com/storage/v1/b/${config.bucket}` });
   console.log('Bucket recovery', { softDeletePolicy: data.softDeletePolicy, versioning: data.versioning, iamConfiguration: data.iamConfiguration });
 } catch { console.log('Bucket recovery settings unavailable to this identity; record them via an administrator'); }
+}

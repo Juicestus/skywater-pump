@@ -128,8 +128,15 @@ test('local bundle loading rejects traversal and symlink escapes', async () => {
     await writeFile(path, JSON.stringify({ ...dispense, trace_object_uri: '../outside.csv' }));
     await assert.rejects(readLocalBundle(join(directory, 'bundle'), 'ML08333/74645/dispense.json'), /path/);
     await writeFile(join(directory, 'outside.csv'), bytes);
-    await symlink(join(directory, 'outside.csv'), join(directory, 'bundle/ML08333/74645/trace.csv'));
-    await writeFile(path, JSON.stringify(dispense));
+    if (process.platform === 'win32') {
+      // Directory junctions exercise the same realpath boundary without requiring
+      // Windows Developer Mode / elevated file-symlink privileges.
+      await symlink(directory, join(directory, 'bundle/outside'), 'junction');
+      await writeFile(path, JSON.stringify({ ...dispense, trace_object_uri: 'outside/outside.csv' }));
+    } else {
+      await symlink(join(directory, 'outside.csv'), join(directory, 'bundle/ML08333/74645/trace.csv'));
+      await writeFile(path, JSON.stringify(dispense));
+    }
     await assert.rejects(readLocalBundle(join(directory, 'bundle'), 'ML08333/74645/dispense.json'), /escapes/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

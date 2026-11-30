@@ -145,7 +145,7 @@ export function ConfirmPage({ pump }: { pump?: Pump }) {
           <div className="confirm-status" role="status">
             <span>Overall confirmation</span>
             <strong>{pct === null ? '—' : `${pct}%`}</strong>
-            <small>Pass / warning / error needs per-metric limits, which aren't recorded yet.</small>
+            {/* <small>Pass / warning / error needs per-metric limits, which aren't recorded yet.</small> */}
           </div>
         </section>
 
@@ -162,10 +162,10 @@ export function ConfirmPage({ pump }: { pump?: Pump }) {
         </section>
 
         <section className="panel">
-          <p className="confirm-note">
+          {/* <p className="confirm-note">
             The bridge doesn't read per-metric confirmation values, limits or modes from the pump yet,
             so the rows below are the metrics the pump reports, without values.
-          </p>
+          </p> */}
           <div className="profile-table-wrap">
             <table className="profile-table confirm-table">
               <thead><tr>{COLUMNS.map((column) => <th scope="col" key={column}>{column}</th>)}</tr></thead>

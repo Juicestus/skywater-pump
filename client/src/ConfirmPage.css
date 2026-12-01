@@ -1,0 +1,97 @@
+/* Confirm page: dispense picker and overall status, dispense header, metric table */
+.confirm-page {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.confirm-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+}
+
+.confirm-pick {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  label { font-size: 13px; color: var(--muted); }
+  select { max-width: 100%; }
+}
+
+/* Neutral until limits exist; .pass/.warn/.error are ready for when they do */
+.confirm-status {
+  flex: 2 1 320px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--group-bg);
+  color: var(--text-h);
+
+  strong { font-size: 22px; }
+  small { flex-basis: 100%; color: var(--muted); }
+}
+
+.confirm-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+  padding: 12px;
+
+  dt { font-size: 13px; color: var(--muted); }
+  dd { margin: 0; color: var(--text-h); }
+}
+
+.confirm-note {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.confirm-table .confirm-metric {
+  font-weight: 400;
+  small { color: var(--muted); }
+}
+
+.confirm-pin {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+
+  &.pinned { color: var(--accent); }
+  &:hover { color: var(--accent); }
+}
+
+.confirm-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.confirm-result {
+  display: inline-block;
+  min-width: 48px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-align: center;
+
+  &.unknown { color: var(--muted); }
+  &.pass { background: #e3f1e6; color: #1f6b34; }
+  &.warn { background: #fbf0d0; color: #7a5a00; }
+  &.error { background: #f8dcda; color: var(--error); }
+}

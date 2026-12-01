@@ -1,22 +1,16 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import './App.css'
 import type { Pump } from './profiles'
 import { toPump } from './profiles'
-import { DEMO_MODE, getPump, getDispenses} from './api'
+import { DEMO_MODE, getPump, getDispenses, type DispenseIdentity } from './api'
 import { ChoiceMenu } from './ChoiceMenu'
 import { ProfilingPage } from './ProfilingPage'
 import { ExportDataPage } from './ExportDataPage'
+import { StatusPage } from './StatusPage'
+import { ConfirmPage } from './ConfirmPage'
 
 const NAV_ITEMS = ['Status', 'Profiling', 'Confirm', 'Export Data'] as const
 type Page = (typeof NAV_ITEMS)[number]
-
-const QUICK_ACTIONS = [
-  'Open to Vent',
-  'Open to Dispense',
-  'Close All',
-  'Record Realtime',
-  '(1) Dispense',
-] as const
 
 function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => void }) {
   return (
@@ -29,44 +23,7 @@ function PumpPicker({ pump, onPick }: { pump?: Pump; onPick: (pump: Pump) => voi
   )
 }
 
-function DispensePanel() {
-  return (
-    <section className="panel connect-main">
-      <div className="connect-cell connect-top-left">
-        <h2>Last Dispense Info</h2>
-      </div>
-      <div className="connect-cell connect-top-right">
-        <h2>Quick Actions</h2>
-        {/* Dummy actions; not wired up yet */}
-        <div className="quick-actions">
-          {QUICK_ACTIONS.map((action) => (
-            <button key={action} type="button">
-              {action}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="connect-cell connect-bottom" />
-    </section>
-  )
-}
-
-function StatusPage() {
-  return (
-    <div className="connect-page">
-      <h1>Status</h1>
-      <div className="connect-panels">
-        <DispensePanel />
-      </div>
-    </div>
-  )
-}
-
-function ConfirmPage() {
-  return <h1>Confirm</h1>
-}
-
-const PAGES: Record<Page, (props: { pump?: Pump }) => ReactElement> = {
+const PAGES: Record<Page, (props: { pump?: Pump; onLatestDispense: (pumpId: number, latest: DispenseIdentity | null) => void }) => ReactElement> = {
   Status: StatusPage,
   Profiling: ProfilingPage,
   Confirm: ConfirmPage,
@@ -84,6 +41,13 @@ function App() {
   })
   const [pump, setPump] = useState<Pump | undefined>()
   const [initialPumpId] = useState(() => Number(new URLSearchParams(location.search).get('pump')))
+  const updateLatestDispense = useCallback((pumpId: number, latest: DispenseIdentity | null) => {
+    setPump((current) => {
+      if (!current || current.id !== pumpId || (current.latest?.id === latest?.id
+        && current.latest?.triggeredAt === latest?.triggeredAt)) return current
+      return { ...current, latest }
+    })
+  }, [])
 
   //write the URL when state changes
   useEffect(() => {
@@ -165,7 +129,7 @@ function App() {
               Demo mode · Showing sample data. <a href="?">Use database</a>
             </p>
           )}
-          <PageContent pump={pump} />
+          <PageContent pump={pump} onLatestDispense={updateLatestDispense} />
         </main>
       </div>
   )

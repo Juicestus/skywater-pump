@@ -10,6 +10,7 @@ const summaries: DispenseSummary[] = PROFILES.map((profile, index) => ({
   triggeredAt: profile.recordedAt,
   recipeNumber: null, referenceCycleNumber: null, pressureMatchPct: null, flowMatchPct: null,
   dispensedMotorVolumeMl: null, avgDispensePressurePsi: null, cycleDurationS: null,
+  dispenseVolumeMeasuredMl: null, confirmationPct: null,
 }))
 const newest = (items: DispenseSummary[]) => [...items].sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt) || b.id - a.id)
 const pumps: Pump[] = PUMPS.map((pump, index) => ({
@@ -22,8 +23,8 @@ const pumps: Pump[] = PUMPS.map((pump, index) => ({
 const names = Object.keys(CHANNELS) as TraceName[]
 function traces(dispenseId: number): Trace[] {
   const profile = PROFILES[dispenseId - 1]
-  return names.map((name, index) => ({
-    id: dispenseId * 10 + index, dispenseId, channelKey: CHANNELS[name],
+  return names.map((name) => ({
+    dispenseId, channelKey: CHANNELS[name],
     unit: name.endsWith('Pressure') ? 'psi' : 'fraction of stroke', valueKind: 'measurement',
     sampleCount: profile.traces[name].length, startOffsetMs: '0',
     sampleIntervalMs: String(profile.sampleMs), recordedAt: profile.recordedAt,
@@ -61,7 +62,7 @@ export function mockGet(path: string, query: Record<string, string | number | un
     const start = query.cursor ? items.findIndex((dispense) => dispense.id === Number(query.cursor)) + 1 : 0
     return page(items.slice(start), limit, (dispense) => String(dispense.id))
   }
-  match = /^\/dispenses\/(\d+)(?:\/traces(?:\/(\d+)\/samples)?)?$/.exec(path)
+  match = /^\/dispenses\/(\d+)(?:\/traces(?:\/([a-z][a-z0-9_]*)\/samples)?)?$/.exec(path)
   if (match) {
     const id = Number(match[1])
     const summary = summaries.find((dispense) => dispense.id === id)
@@ -72,7 +73,7 @@ export function mockGet(path: string, query: Record<string, string | number | un
       return { ...summary, traces: metadata, jobInfo: null, firmwareVersion: null,
         sampleIntervalMs: PROFILES[id - 1].sampleMs, recordedAt: summary.triggeredAt } satisfies Dispense
     }
-    const trace = metadata.find((item) => item.id === Number(match![2]))
+    const trace = metadata.find((item) => item.channelKey === match![2])
     if (!trace) throw new ApiError(404, 'Trace not found')
     const profile = PROFILES[id - 1]
     const name = names.find((key) => CHANNELS[key] === trace.channelKey)!

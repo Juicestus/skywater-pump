@@ -182,8 +182,16 @@
   }
 }
 
+.connect-top,
 .connect-bottom {
   grid-column: 1 / -1;
+}
+
+.dispense-info {
+  display: grid;
+  grid-template-columns: repeat(2, auto 1fr);
+  gap: 4px 12px;
+  dd { margin: 0; }
 }
 
 /* Profiling page: profile table with add buttons above, graph below */
@@ -445,6 +453,7 @@
   align-items: center;
   gap: 4px 6px;
   cursor: pointer;
+
 
   /* Line style sits on its own row under the checkbox and name, flush right like the readings */
   .line-swatch {

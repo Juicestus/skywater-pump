@@ -7,7 +7,7 @@ import { validateNativeTrace, type NativeTraceSeries } from '../db/trace-format.
 export type TraceDocument = { version: 1; channels: NativeTraceSeries[] };
 export type TraceObjectReference = { objectKey: string; sha256: string; byteLength: number; formatVersion: number };
 
-// The database stores these references. A future cloud adapter can implement this interface.
+// Both storage adapters preserve these database references and canonical bytes.
 export interface TraceObjectStore {
   put(document: TraceDocument): Promise<TraceObjectReference>;
   get(reference: TraceObjectReference): Promise<TraceDocument>;
@@ -26,7 +26,7 @@ export function validateTraceDocument(value: unknown): asserts value is TraceDoc
   }
 }
 
-function encode(document: TraceDocument) {
+export function encodeTrace(document: TraceDocument) {
   validateTraceDocument(document);
   // Only domain fields are serialized; caller IDs/source headers cannot leak into objects.
   const channels = [...document.channels].sort((a, b) => a.channelKey.localeCompare(b.channelKey)).map((c) => ({
@@ -38,23 +38,27 @@ function encode(document: TraceDocument) {
   return Buffer.from(JSON.stringify({ version: 1, channels }));
 }
 
-function digest(bytes: Uint8Array) { return createHash('sha256').update(bytes).digest('hex'); }
+export function digest(bytes: Uint8Array) { return createHash('sha256').update(bytes).digest('hex'); }
+
+export function validateReference(reference: TraceObjectReference) {
+    if (reference.formatVersion !== 1 || !/^[a-f0-9]{64}$/.test(reference.sha256)
+      || reference.objectKey !== `traces/${reference.sha256}.json`
+      || !Number.isSafeInteger(reference.byteLength) || reference.byteLength <= 0) {
+      throw new Error('Invalid trace object reference');
+    }
+}
 
 export class LocalTraceObjectStore implements TraceObjectStore {
   readonly directory: string;
   constructor(directory = traceObjectDirectory()) { this.directory = resolve(directory); }
 
   private path(reference: TraceObjectReference) {
-    if (reference.formatVersion !== 1 || !/^[a-f0-9]{64}$/.test(reference.sha256)
-      || reference.objectKey !== `traces/${reference.sha256}.json`
-      || !Number.isSafeInteger(reference.byteLength) || reference.byteLength <= 0) {
-      throw new Error('Invalid trace object reference');
-    }
+    validateReference(reference);
     return join(this.directory, reference.objectKey);
   }
 
   async put(document: TraceDocument): Promise<TraceObjectReference> {
-    const bytes = encode(document);
+    const bytes = encodeTrace(document);
     const sha256 = digest(bytes);
     const reference = { objectKey: `traces/${sha256}.json`, sha256, byteLength: bytes.length, formatVersion: 1 };
     const destination = this.path(reference);
@@ -66,8 +70,10 @@ export class LocalTraceObjectStore implements TraceObjectStore {
       // Publish atomically without overwriting an existing immutable object.
       try { await link(temporary, destination); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
-      const directory = await open(dirname(destination), 'r');
-      try { await directory.sync(); } finally { await directory.close(); }
+      if (process.platform !== 'win32') {
+        const directory = await open(dirname(destination), 'r');
+        try { await directory.sync(); } finally { await directory.close(); }
+      }
       const saved = await readFile(destination);
       if (saved.length !== bytes.length || digest(saved) !== sha256) throw new Error('Trace object integrity check failed');
       return reference;

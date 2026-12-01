@@ -1,3 +1,4 @@
+import { assertTarget, environmentSettings } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -13,10 +14,10 @@ import { testTraceStore } from './trace-store.js';
 import { getAllReferenceSamples } from '../../client/src/api.js';
 
 test('portal references preserve original pump facts, immutable versions, and full samples', {
-  skip: !process.env.TEST_DATABASE_URL,
+  skip: process.env.RUN_API_TESTS !== '1',
 }, async (t) => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  const { db, pool } = createDatabase();
+  assertTarget(environmentSettings(), 'test');
+  const { db, close } = await createDatabase();
   const store = await testTraceStore(t);
   let server: Server | undefined;
   let pumpId: number | undefined;
@@ -32,7 +33,7 @@ test('portal references preserve original pump facts, immutable versions, and fu
         await db.delete(dispenses).where(eq(dispenses.pumpId, pumpId));
         await db.delete(pumps).where(eq(pumps.id, pumpId));
       }
-    } finally { await pool.end(); }
+    } finally { await close(); }
   });
   await migrateDatabase(db, store);
   const tag = `REF-${randomUUID()}`;
@@ -40,8 +41,8 @@ test('portal references preserve original pump facts, immutable versions, and fu
   pumpId = pump.id;
   const history = await db.insert(dispenses).values([
     { pumpId, cycleNumber: 2, triggeredAt: new Date('2026-10-19T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 900, pressureMatchPct: '97.125', refPressureMatchPct: '100' },
-    { pumpId, cycleNumber: 2, triggeredAt: new Date('2026-10-20T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 1, pressureMatchPct: '99' },
-    { pumpId, cycleNumber: 3, triggeredAt: new Date('2026-10-20T01:00:00Z') },
+    { pumpId, cycleNumber: 3, triggeredAt: new Date('2026-10-20T00:00:00Z'), recipeNumber: 3, referenceCycleNumber: 1, pressureMatchPct: '99' },
+    { pumpId, cycleNumber: 4, triggeredAt: new Date('2026-10-20T01:00:00Z') },
   ]).returning();
   const originals = {
     values: Array.from({ length: 5003 }, (_, i) => i === 29 ? null : `${i}.1234567890123456789`),
@@ -51,6 +52,7 @@ test('portal references preserve original pump facts, immutable versions, and fu
   await saveNativeTraces(db, history[1].id, [{ channelKey: 'dispense_position', unit: 'ml', valueKind: 'measurement', startOffsetMs: '-5', sampleIntervalMs: '5', values: ['0.5', '0.6250'] }], store);
   let objectReads = 0;
   server = createApp(db, 'http://localhost', {
+    putRaw: store.putRaw.bind(store), readRaw: store.readRaw.bind(store),
     put: store.put.bind(store), get: async (reference) => { objectReads += 1; return store.get(reference); },
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');

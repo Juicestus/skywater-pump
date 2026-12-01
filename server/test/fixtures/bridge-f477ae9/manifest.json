@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/Juicestus/entegris-bridge",
+  "revision": "f477ae919d15d3b85d9b9b39ca20483bd63e670b",
+  "source": "bridge.py --nopush --once against mock_ncs.py --serial INTEGRATION-MOCK; files copied unmodified from FileDBWriter output",
+  "sha256": {
+    "tables/pump/INTEGRATION-MOCK.json": "437884df0c73a52de71e29ac23396ee9cab8f57966ca113e855ea17b40d52ee5",
+    "tables/dispense/INTEGRATION-MOCK_119998.json": "6e90f83fb5a4a64933bbacda7c46860491489c0227e7ae83746e758a844bd040",
+    "objects/profiles/INTEGRATION-MOCK/119998.csv": "86942736273c2c905752a78aceff1d3915472b92f260c884b2f6ade5aa39223e"
+  }
+}

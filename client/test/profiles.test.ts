@@ -6,7 +6,7 @@ import { axesFor, axisLabel, formatValue, scaleKey } from '../src/chartAxes.ts'
 import { fullTrace, readingAt, toProfile, type Pump } from '../src/profiles.ts'
 
 const metadata: Trace = {
-  id: 8, dispenseId: 12, channelKey: 'dispense_pressure', unit: 'psi', valueKind: 'measurement',
+  dispenseId: 12, channelKey: 'dispense_pressure', unit: 'psi', valueKind: 'measurement',
   sampleCount: 5003, startOffsetMs: '-2000', sampleIntervalMs: null, recordedAt: '2026-10-20T00:00:00Z',
 }
 
@@ -33,6 +33,7 @@ test('a selected trace loads every page and preserves exact decimal values, null
   const starts: number[] = []
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     const url = new URL(input, 'http://test')
+    assert.equal(url.pathname, '/api/dispenses/12/traces/dispense_pressure/samples')
     const startIndex = Number(url.searchParams.get('startIndex'))
     const end = Math.min(startIndex + Number(url.searchParams.get('limit')), metadata.sampleCount)
     starts.push(startIndex)
@@ -42,7 +43,7 @@ test('a selected trace loads every page and preserves exact decimal values, null
       nextStartIndex: end < metadata.sampleCount ? end : null,
     } satisfies SamplePage)
   })
-  assert.deepEqual(await getAllSamples(12, 8), original)
+  assert.deepEqual(await getAllSamples(12, metadata.channelKey), original)
   assert.deepEqual(starts, [0, 4096])
 })
 
@@ -51,7 +52,7 @@ test('incomplete pages and non-advancing cursors fail instead of presenting a pa
     const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({
       trace: metadata, startIndex: 0, offsetsMs: ['-2000'], values: ['1'], nextStartIndex,
     }))
-    await assert.rejects(getAllSamples(12, 8), /Incomplete or inconsistent/)
+    await assert.rejects(getAllSamples(12, metadata.channelKey), /Incomplete or inconsistent/)
     mock.mock.restore()
   }
 })
@@ -64,7 +65,7 @@ test('removing a selected trace can cancel the remaining sample pages', async (t
     controller.abort()
     return Response.json({ trace: metadata, startIndex: 0, offsetsMs: ['-2000'], values: ['1'], nextStartIndex: 1 })
   })
-  await assert.rejects(getAllSamples(12, 8, controller.signal), { name: 'AbortError' })
+  await assert.rejects(getAllSamples(12, metadata.channelKey, controller.signal), { name: 'AbortError' })
   assert.equal(requests, 1)
 })
 
@@ -92,10 +93,11 @@ test('request concurrency is bounded and cancelled queued requests never downloa
   assert.ok(urls.every((url) => !url.includes('cancelled')))
 })
 
-test('dispense identity survives counter resets and chart alignment retains original sample times', () => {
+test('cycle numbers shared across pumps retain distinct dispense IDs and original sample times', () => {
   const pump: Pump = { id: 1, serial: 'P1', name: 'Pump', chemical: 'NEG', latest: null }
+  const otherPump: Pump = { ...pump, id: 2, serial: 'P2' }
   const older = toProfile({ id: 10, pumpId: 1, cycleNumber: 900, triggeredAt: '2026-10-18T00:00:00Z' }, pump)
-  const newer = toProfile({ id: 11, pumpId: 1, cycleNumber: 900, triggeredAt: '2026-10-19T00:00:00Z' }, pump)
+  const newer = toProfile({ id: 11, pumpId: 2, cycleNumber: 900, triggeredAt: '2026-10-19T00:00:00Z' }, otherPump)
   assert.notEqual(older.dispenseId, newer.dispenseId)
   const original = { offsetsMs: ['-20', '0', '7.25', '1000'], values: ['1.1234567890123456789', null, '3', '4'] }
   const trace = fullTrace(original)
@@ -149,3 +151,21 @@ test('reference pages must belong to the pinned version and channel and cannot s
     mock.mock.restore()
   }
 })
+
+test('sample responses must match the requested channel name', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    trace: { ...metadata, channelKey: 'fill_pressure', sampleCount: 1 },
+    startIndex: 0, offsetsMs: ['0'], values: ['1'], nextStartIndex: null,
+  }));
+  await assert.rejects(getAllSamples(12, 'dispense_pressure'), /Incomplete or inconsistent/);
+});
+
+test('demo samples use the same channel-name route', async () => {
+  const { mockGet } = await import('../src/mockApi.ts');
+  const detail = mockGet('/dispenses/1', {}) as { traces: Trace[] };
+  const trace = detail.traces[0];
+  const page = mockGet(`/dispenses/1/traces/${trace.channelKey}/samples`, { limit: 2 }) as SamplePage;
+  assert.equal(page.trace.channelKey, trace.channelKey);
+  assert.equal(page.values.length, 2);
+  assert.throws(() => mockGet('/dispenses/1/traces/missing_channel/samples', {}), /Trace not found/);
+});

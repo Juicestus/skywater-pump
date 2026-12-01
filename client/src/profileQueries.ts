@@ -10,13 +10,17 @@ const sampleResults = (results: UseQueryResult<FullTrace>[]) => results.map((res
   data: result.data, loading: result.isPending, error: result.error?.message,
 }))
 export const traceKey = (id: number, name: TraceName) => `${id}:${name}`
+// The direct bridge writer can replace a repaired capture at the same URI.
+// Saved reference versions below remain immutable and need no polling.
+const SOURCE_REFRESH_MS = 60_000
 
 export function useSelectedTraces(profiles: Profile[], channels: TraceName[], sampleIds?: Set<number>) {
   const details = useQueries({
     queries: profiles.map((profile) => ({
       queryKey: ['dispense', profile.dispenseId],
       queryFn: ({ signal }: { signal: AbortSignal }) => getDispense(profile.dispenseId, signal),
-      staleTime: Infinity,
+      staleTime: SOURCE_REFRESH_MS,
+      refetchInterval: SOURCE_REFRESH_MS,
     })),
     combine: detailResults,
   })
@@ -27,8 +31,9 @@ export function useSelectedTraces(profiles: Profile[], channels: TraceName[], sa
   const samples = useQueries({
     queries: requests.map(({ profile, trace, name }) => ({
       queryKey: ['trace', profile.dispenseId, name],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => fullTrace(await getAllSamples(profile.dispenseId, trace.id, signal), trace.unit),
-      staleTime: Infinity,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => fullTrace(await getAllSamples(profile.dispenseId, trace.channelKey, signal), trace.unit),
+      staleTime: SOURCE_REFRESH_MS,
+      refetchInterval: SOURCE_REFRESH_MS,
     })),
     combine: sampleResults,
   })

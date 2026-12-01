@@ -1,0 +1,13 @@
+{
+    "run_time": "20261117_195910_04",
+    "pumps": [
+        {
+            "label": "SIM-P1 (2:127.0.0.1:47011:COM8)",
+            "address": "2:127.0.0.1:47011:COM8",
+            "serial": null,
+            "cycles": [],
+            "problems": [],
+            "error": "ConnectError: could not connect to 127.0.0.1:47011: [Errno 61] Connection refused"
+        }
+    ]
+}

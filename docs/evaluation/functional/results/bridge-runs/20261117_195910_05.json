@@ -1,0 +1,41 @@
+{
+    "run_time": "20261117_195910_05",
+    "pumps": [
+        {
+            "label": "SIM-P1 (2:127.0.0.1:47011:COM8)",
+            "address": "2:127.0.0.1:47011:COM8",
+            "serial": "SIM-P1",
+            "cycles": [
+                {
+                    "cycle": 5003,
+                    "state": "OK",
+                    "cycles_behind": 0,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                },
+                {
+                    "cycle": 5002,
+                    "state": "OK, no header",
+                    "cycles_behind": 1,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": true
+                },
+                {
+                    "cycle": 5001,
+                    "state": "already collected",
+                    "cycles_behind": 2,
+                    "reconstructed": false,
+                    "blank_traces": [],
+                    "retries": 0,
+                    "written": false
+                }
+            ],
+            "problems": [],
+            "error": null
+        }
+    ]
+}
